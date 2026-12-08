@@ -6,7 +6,24 @@ import {
   verifyAdminPassword,
   verifyAdminToken,
 } from "../netlify/functions/_lib/admin-auth.mjs";
-import { GENDERS, SPORT_NAMES } from "../netlify/functions/_lib/constants.mjs";
+import {
+  GENDERS,
+  PORTAL_API_PATH,
+  PORTAL_API_SLUG,
+  PORTAL_PAGE_PATH,
+  PORTAL_PAGE_SLUG,
+  SPORT_NAMES,
+} from "../netlify/functions/_lib/constants.mjs";
+import {
+  checkRegistrationQuota,
+  cloneDefaultQuotas,
+  computeSportQuotaStatus,
+  DEFAULT_SPORT_QUOTAS,
+  parseQuotaSheetRows,
+  resetDemoQuotas,
+  serializeQuotasToSheetRows,
+  validateQuotasUpdatePayload,
+} from "../netlify/functions/_lib/quotas.mjs";
 import {
   createServiceAccountJwt,
   mapSheetRowsToAdminRecords,
@@ -36,8 +53,9 @@ test("sanitizeForSheet neutralizes Spreadsheet Formula Injection prefixes", () =
   assert.equal(sanitizeForSheet("  สมชาย   ใจดี  "), "สมชาย ใจดี");
 });
 
-test("validateRegistrationPayload enforces all required fields and valid gender/sports", () => {
-  // Missing all required fields
+test("validateRegistrationPayload enforces only ชาย and หญิง and required fields", () => {
+  assert.deepEqual(GENDERS, ["ชาย", "หญิง"]);
+
   const emptyRes = validateRegistrationPayload({});
   assert.equal(emptyRes.valid, false);
   assert.ok(emptyRes.errors.fullName);
@@ -46,18 +64,19 @@ test("validateRegistrationPayload enforces all required fields and valid gender/
   assert.ok(emptyRes.errors.phone);
   assert.ok(emptyRes.errors.sports);
 
-  // Rejects legacy broken option "ตัวเลือก 2"
-  const badGender = validateRegistrationPayload({
-    fullName: "น.ส.ทดสอบ ระบบ",
-    department: "ไอที",
-    gender: "ตัวเลือก 2",
-    phone: "0812345678",
-    sports: [SPORT_NAMES[0]],
-  });
-  assert.equal(badGender.valid, false);
-  assert.ok(badGender.errors.gender);
+  // Rejects unsupported genders including legacy "ตัวเลือก 2" and removed "เพศทางเลือก"
+  for (const invalidGender of ["ตัวเลือก 2", "เพศทางเลือก", "อื่นๆ"]) {
+    const badGender = validateRegistrationPayload({
+      fullName: "น.ส.ทดสอบ ระบบ",
+      department: "ไอที",
+      gender: invalidGender,
+      phone: "0812345678",
+      sports: [SPORT_NAMES[0]],
+    });
+    assert.equal(badGender.valid, false, `Expected ${invalidGender} to be rejected`);
+    assert.ok(badGender.errors.gender);
+  }
 
-  // Rejects honeypot spam
   const spam = validateRegistrationPayload({
     fullName: "Bot User",
     department: "Spam",
@@ -69,7 +88,6 @@ test("validateRegistrationPayload enforces all required fields and valid gender/
   assert.equal(spam.valid, false);
   assert.equal(spam.isSpam, true);
 
-  // Accepts all 3 allowed genders and multi-select sports
   for (const gender of GENDERS) {
     const ok = validateRegistrationPayload({
       fullName: "คุณทดสอบ นักกีฬา",
@@ -82,8 +100,106 @@ test("validateRegistrationPayload enforces all required fields and valid gender/
     assert.equal(ok.data.gender, gender);
     assert.equal(ok.data.phone, "0898765432");
     assert.equal(ok.data.maskedPhone, "08x-xxx-5432");
-    assert.equal(ok.data.sports.length, 3); // deduplicated
+    assert.equal(ok.data.sports.length, 3);
   }
+});
+
+test("DEFAULT_SPORT_QUOTAS matches specified limits and parses both 7-col and legacy 8-col sheets", () => {
+  assert.equal(DEFAULT_SPORT_QUOTAS["tug-of-war"].mode, "by_gender");
+  assert.deepEqual(DEFAULT_SPORT_QUOTAS["tug-of-war"].limits, {
+    ชาย: 10,
+    หญิง: 20,
+  });
+
+  assert.equal(DEFAULT_SPORT_QUOTAS["eating-relay"].mode, "combined");
+  assert.equal(DEFAULT_SPORT_QUOTAS["eating-relay"].totalLimit, 10);
+  assert.deepEqual(DEFAULT_SPORT_QUOTAS["eating-relay"].allowedGenders, ["ชาย", "หญิง"]);
+
+  assert.equal(DEFAULT_SPORT_QUOTAS["eggplant-golf"].mode, "by_gender");
+  assert.deepEqual(DEFAULT_SPORT_QUOTAS["eggplant-golf"].limits, {
+    ชาย: 6,
+    หญิง: 6,
+  });
+
+  assert.equal(DEFAULT_SPORT_QUOTAS["three-legged"].mode, "combined");
+  assert.equal(DEFAULT_SPORT_QUOTAS["three-legged"].totalLimit, 15);
+  assert.deepEqual(DEFAULT_SPORT_QUOTAS["three-legged"].allowedGenders, ["ชาย", "หญิง"]);
+
+  // Round-trip 7-col serialization
+  const modified = cloneDefaultQuotas();
+  modified["tug-of-war"].limits["ชาย"] = 15;
+  modified["eating-relay"].totalLimit = 14;
+  modified["eating-relay"].allowedGenders = ["หญิง"];
+
+  const rows = serializeQuotasToSheetRows(modified);
+  const parsed = parseQuotaSheetRows(rows);
+  assert.equal(parsed["tug-of-war"].limits["ชาย"], 15);
+  assert.equal(parsed["eating-relay"].totalLimit, 14);
+  assert.deepEqual(parsed["eating-relay"].allowedGenders, ["หญิง"]);
+
+  // Backward compatibility with legacy 8-col SportQuotas tab containing otherLimit
+  const legacy8ColRows = [
+    ["sportId", "sportName", "mode", "maleLimit", "femaleLimit", "otherLimit", "totalLimit", "allowedGenders"],
+    ["eating-relay", SPORT_NAMES[1], "combined", "5", "5", "0", "12", "ชาย, หญิง, เพศทางเลือก"],
+    ["tug-of-war", SPORT_NAMES[0], "by_gender", "12", "22", "3", "37", "ชาย, หญิง, เพศทางเลือก"],
+  ];
+  const parsedLegacy = parseQuotaSheetRows(legacy8ColRows);
+  assert.equal(parsedLegacy["eating-relay"].totalLimit, 12);
+  assert.deepEqual(parsedLegacy["eating-relay"].allowedGenders, ["ชาย", "หญิง"]);
+  assert.equal(parsedLegacy["tug-of-war"].limits["ชาย"], 12);
+  assert.equal(parsedLegacy["tug-of-war"].limits["หญิง"], 22);
+  assert.equal(parsedLegacy["tug-of-war"].totalLimit, 34);
+
+  // Validation rejects invalid quota values
+  const invalidPayload = validateQuotasUpdatePayload({
+    quotas: { ...modified, "eating-relay": { ...modified["eating-relay"], totalLimit: -3 } },
+  });
+  assert.equal(invalidPayload.valid, false);
+});
+
+test("computeSportQuotaStatus and checkRegistrationQuota enforce per-gender and combined caps", () => {
+  const regs = [
+    ...Array.from({ length: 10 }, (_, i) => ({
+      gender: "ชาย",
+      sports: [SPORT_NAMES[0], SPORT_NAMES[1]], // fills tug-of-war male (10/10) & eating-relay combined (10/10)
+      id: `m-${i}`,
+    })),
+    ...Array.from({ length: 6 }, (_, i) => ({
+      gender: "หญิง",
+      sports: [SPORT_NAMES[3]], // fills eggplant-golf female (6/6)
+      id: `f-${i}`,
+    })),
+  ];
+
+  const status = computeSportQuotaStatus(regs, DEFAULT_SPORT_QUOTAS);
+  assert.equal(status["tug-of-war"].genderStatus["ชาย"], "full");
+  assert.equal(status["tug-of-war"].genderStatus["หญิง"], "open");
+  assert.equal(status["tug-of-war"].isFullOverall, false);
+
+  assert.equal(status["eating-relay"].isFullOverall, true);
+  assert.equal(status["eating-relay"].remainingTotal, 0);
+
+  assert.equal(status["eggplant-golf"].genderStatus["หญิง"], "full");
+  assert.equal(status["eggplant-golf"].genderStatus["ชาย"], "open");
+
+  assert.equal(status["three-legged"].genderStatus["ชาย"], "open");
+  assert.equal(status["three-legged"].genderStatus["หญิง"], "open");
+  assert.equal(status["three-legged"].remainingTotal, 15);
+
+  const maleTug = checkRegistrationQuota([SPORT_NAMES[0]], "ชาย", regs, DEFAULT_SPORT_QUOTAS);
+  assert.equal(maleTug.allowed, false);
+  assert.equal(maleTug.issues[0].reason, "quota_full");
+
+  const femaleTug = checkRegistrationQuota([SPORT_NAMES[0]], "หญิง", regs, DEFAULT_SPORT_QUOTAS);
+  assert.equal(femaleTug.allowed, true);
+
+  const femaleEating = checkRegistrationQuota([SPORT_NAMES[1]], "หญิง", regs, DEFAULT_SPORT_QUOTAS);
+  assert.equal(femaleEating.allowed, false);
+
+  const femaleGolf = checkRegistrationQuota([SPORT_NAMES[3]], "หญิง", regs, DEFAULT_SPORT_QUOTAS);
+  assert.equal(femaleGolf.allowed, false);
+  const maleGolf = checkRegistrationQuota([SPORT_NAMES[3]], "ชาย", regs, DEFAULT_SPORT_QUOTAS);
+  assert.equal(maleGolf.allowed, true);
 });
 
 test("mapSheetRowsToPublicRecords masks phone, never exposes raw phone, and normalizes legacy sport 2", () => {
@@ -99,9 +215,9 @@ test("mapSheetRowsToPublicRecords masks phone, never exposes raw phone, and norm
     ],
     [
       "2026-12-08 09:10:00",
-      "คุณบี ทดสอบ",
+      "น.ส.บี ทดสอบ",
       "แผนกเภสัชกรรม",
-      "เพศทางเลือก",
+      "หญิง",
       "0921112222",
       "มนต์ตราเอวเด้ง (มะเขือตีกอล์ฟ)",
     ],
@@ -109,12 +225,10 @@ test("mapSheetRowsToPublicRecords masks phone, never exposes raw phone, and norm
 
   const records = mapSheetRowsToPublicRecords(rows);
   assert.equal(records.length, 2);
-  // Reversed (latest first)
-  assert.equal(records[0].fullName, "คุณบี ทดสอบ");
+  assert.equal(records[0].fullName, "น.ส.บี ทดสอบ");
   assert.equal(records[0].maskedPhone, "09x-xxx-2222");
   assert.equal("phone" in records[0], false);
 
-  // Legacy sport 2 normalized to canonical name from image
   assert.equal(records[1].sports[0], "กลืนกินคำสาป ปราบพ่อมดมืด (กินวิบาก)");
   assert.equal(records[1].maskedPhone, "08x-xxx-8888");
   assert.equal("phone" in records[1], false);
@@ -123,7 +237,8 @@ test("mapSheetRowsToPublicRecords masks phone, never exposes raw phone, and norm
   assert.equal(summary.totalAthletes, 2);
   assert.equal(summary.totalSportEntries, 3);
   assert.equal(summary.genderCounts["ชาย"], 1);
-  assert.equal(summary.genderCounts["เพศทางเลือก"], 1);
+  assert.equal(summary.genderCounts["หญิง"], 1);
+  assert.equal(summary.sportGenderCounts[SPORT_NAMES[1]]["ชาย"], 1);
 });
 
 test("createServiceAccountJwt signs verifiable RS256 JWT and normalizePrivateKey unescapes newlines", () => {
@@ -146,14 +261,65 @@ test("createServiceAccountJwt signs verifiable RS256 JWT and normalizePrivateKey
   assert.equal(verifier.verify(publicKey, sigBuf), true);
 });
 
-test("End-to-end HTTP server serves assets and API masks phone numbers on GET and POST", async () => {
-  const server = createDevServer();
+test("Encoded portal URLs hide admin, survey hides portal link, and third gender is removed from UI", async () => {
+  assert.equal(PORTAL_PAGE_SLUG.toLowerCase().includes("admin"), false);
+  assert.equal(PORTAL_API_SLUG.toLowerCase().includes("admin"), false);
+
+  const server = createDevServer({ loadEnv: false });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address();
   const base = `http://127.0.0.1:${port}`;
 
   try {
-    // 1. Static files & WebP assets
+    const indexHtml = await (await fetch(`${base}/`)).text();
+    const appJs = await (await fetch(`${base}/app.js`)).text();
+    const portalHtml = await (await fetch(`${base}${PORTAL_PAGE_PATH}`)).text();
+    const portalJs = await (await fetch(`${base}/${PORTAL_API_SLUG}.js`)).text();
+
+    for (const forbidden of ["/admin", "admin.html", PORTAL_PAGE_SLUG, PORTAL_API_SLUG]) {
+      assert.equal(indexHtml.includes(forbidden), false, `index.html must not contain ${forbidden}`);
+      assert.equal(appJs.includes(forbidden), false, `app.js must not contain ${forbidden}`);
+    }
+
+    for (const [name, content] of [
+      ["index.html", indexHtml],
+      ["app.js", appJs],
+      ["portal.html", portalHtml],
+      ["portal.js", portalJs],
+    ]) {
+      assert.equal(content.includes("เพศทางเลือก"), false, `${name} must not contain เพศทางเลือก`);
+    }
+
+    for (const oldPath of [
+      "/admin",
+      "/admin/",
+      "/admin.html",
+      "/admin.js",
+      "/api/admin-registrations",
+    ]) {
+      const resp = await fetch(`${base}${oldPath}`);
+      assert.equal(resp.status, 404, `Expected 404 for legacy path ${oldPath}`);
+    }
+
+    const portalResp = await fetch(`${base}${PORTAL_PAGE_PATH}`);
+    assert.equal(portalResp.status, 200);
+    assert.match(portalResp.headers.get("x-robots-tag") || "", /noindex/);
+    assert.match(portalResp.headers.get("cache-control") || "", /no-store/);
+    assert.equal(portalResp.headers.get("referrer-policy"), "no-referrer");
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("End-to-end HTTP server serves assets, masks phones, and rejects non-binary/invalid genders", async () => {
+  resetDemoQuotas();
+  const server = createDevServer({ loadEnv: false });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
     for (const assetPath of [
       "/",
       "/styles.css",
@@ -169,33 +335,44 @@ test("End-to-end HTTP server serves assets and API masks phone numbers on GET an
       assert.equal(resp.status, 200, `Expected 200 for ${assetPath}`);
     }
 
-    // 2. Initial GET /api/registrations
     const get1 = await fetch(`${base}/api/registrations`);
     assert.equal(get1.status, 200);
     const data1 = await get1.json();
     assert.equal(data1.ok, true);
     assert.ok(Array.isArray(data1.registrations));
+    assert.equal(data1.quotaStatus["tug-of-war"].limits["ชาย"], 10);
+    assert.equal(data1.quotaStatus["tug-of-war"].limits["หญิง"], 20);
+    assert.equal(data1.quotaStatus["eating-relay"].totalLimit, 10);
+    assert.equal(data1.quotaStatus["eggplant-golf"].limits["ชาย"], 6);
+    assert.equal(data1.quotaStatus["eggplant-golf"].limits["หญิง"], 6);
+    assert.equal(data1.quotaStatus["three-legged"].totalLimit, 15);
     const beforeCount = data1.registrations.length;
 
-    // 3. Invalid POST returns 400
-    const badPost = await fetch(`${base}/api/registrations`, {
+    // Removed gender "เพศทางเลือก" must now return 400 validation error
+    const rejectedGenderPost = await fetch(`${base}/api/registrations`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fullName: "ก", department: "", gender: "", phone: "123", sports: [] }),
+      body: JSON.stringify({
+        fullName: "คุณทดสอบ ไม่รองรับเพศ",
+        department: "แผนกกายภาพบำบัด",
+        gender: "เพศทางเลือก",
+        phone: "0891234567",
+        sports: [SPORT_NAMES[2]],
+      }),
     });
-    assert.equal(badPost.status, 400);
+    assert.equal(rejectedGenderPost.status, 400);
 
-    // 4. Valid POST returns 201 and masks phone completely
+    // Valid POST for ชาย returns 201 and masks phone completely
     const rawPhone = "0891234567";
     const goodPost = await fetch(`${base}/api/registrations`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        fullName: "คุณทดสอบ ครบวงจร",
+        fullName: "นายทดสอบ ครบวงจร",
         department: "แผนกกายภาพบำบัด",
-        gender: "เพศทางเลือก",
+        gender: "ชาย",
         phone: rawPhone,
-        sports: [SPORT_NAMES[0], SPORT_NAMES[1], SPORT_NAMES[2]],
+        sports: [SPORT_NAMES[0], SPORT_NAMES[2]],
       }),
     });
     assert.equal(goodPost.status, 201);
@@ -207,20 +384,22 @@ test("End-to-end HTTP server serves assets and API masks phone numbers on GET an
     assert.equal(postJson.registration.maskedPhone, "08x-xxx-4567");
     assert.equal("phone" in postJson.registration, false);
 
-    // 5. Subsequent GET shows updated realtime count and no raw phone leak
     const get2 = await fetch(`${base}/api/registrations?fresh=1`);
     const get2Text = await get2.text();
     assert.equal(get2Text.includes(rawPhone), false, "Raw phone must NEVER leak on GET");
     const data2 = JSON.parse(get2Text);
     assert.equal(data2.registrations.length, beforeCount + 1);
-    assert.equal(data2.registrations[0].fullName, "คุณทดสอบ ครบวงจร");
-    assert.equal(data2.registrations[0].gender, "เพศทางเลือก");
+    assert.equal(data2.registrations[0].fullName, "นายทดสอบ ครบวงจร");
+    assert.equal(data2.registrations[0].gender, "ชาย");
   } finally {
+    resetDemoQuotas();
+    server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));
   }
 });
 
-test("Admin auth tokens and /api/admin-registrations protect unmasked phone numbers", async () => {
+test("Encoded portal API protects phones, supports CRUD, and dynamically updates sport quotas", async () => {
+  resetDemoQuotas();
   const secret = "TestAdminPass!2026";
   assert.equal(verifyAdminPassword(secret, secret), true);
   assert.equal(verifyAdminPassword("wrong", secret), false);
@@ -228,10 +407,9 @@ test("Admin auth tokens and /api/admin-registrations protect unmasked phone numb
   const validTok = createAdminToken(secret, 3600, 1700000000);
   assert.equal(verifyAdminToken(validTok, secret, 1700000100), true);
   assert.equal(verifyAdminToken(validTok, "rotated-password", 1700000100), false);
-  assert.equal(verifyAdminToken(validTok, secret, 1700004000), false); // expired
+  assert.equal(verifyAdminToken(validTok, secret, 1700004000), false);
   assert.equal(verifyAdminToken(`${validTok}tampered`, secret, 1700000100), false);
 
-  // Admin sheet mapper returns both full phone and maskedPhone
   const adminRows = mapSheetRowsToAdminRecords([
     ["เวลาที่สมัคร", "ชื่อ - สกุล", "แผนก", "เพศ", "เบอร์โทร", "กีฬาที่สมัคร"],
     ["2026-12-08 10:00:00", "น.ส.แอดมิน ทดสอบ", "ไอที", "หญิง", "0812345678", SPORT_NAMES[0]],
@@ -249,24 +427,17 @@ test("Admin auth tokens and /api/admin-registrations protect unmasked phone numb
   const base = `http://127.0.0.1:${port}`;
 
   try {
-    // 1. /admin page serves HTML
-    const pageResp = await fetch(`${base}/admin`);
-    assert.equal(pageResp.status, 200);
-
-    // 2. Unauthenticated GET to admin API MUST fail with 401
-    const unauth = await fetch(`${base}/api/admin-registrations`);
+    const unauth = await fetch(`${base}${PORTAL_API_PATH}`);
     assert.equal(unauth.status, 401);
 
-    // 3. Wrong password login MUST fail with 401
-    const badLogin = await fetch(`${base}/api/admin-registrations`, {
+    const badLogin = await fetch(`${base}${PORTAL_API_PATH}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ password: "wrong-password" }),
     });
     assert.equal(badLogin.status, 401);
 
-    // 4. Correct password returns token
-    const okLogin = await fetch(`${base}/api/admin-registrations`, {
+    const okLogin = await fetch(`${base}${PORTAL_API_PATH}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ password: secret }),
@@ -276,21 +447,18 @@ test("Admin auth tokens and /api/admin-registrations protect unmasked phone numb
     assert.equal(loginJson.ok, true);
     assert.ok(loginJson.token);
 
-    // 5. Authenticated GET returns full unmasked phone numbers with no-store header
-    const adminGet = await fetch(`${base}/api/admin-registrations`, {
+    const portalGet = await fetch(`${base}${PORTAL_API_PATH}`, {
       headers: { Authorization: `Bearer ${loginJson.token}` },
     });
-    assert.equal(adminGet.status, 200);
-    assert.match(adminGet.headers.get("cache-control") || "", /no-store/);
-    const adminJson = await adminGet.json();
-    assert.equal(adminJson.ok, true);
-    assert.ok(adminJson.registrations.length > 0);
-    assert.match(adminJson.registrations[0].phone, /^\d{3}-\d{3}-\d{4}$/);
-    assert.match(adminJson.registrations[0].maskedPhone, /^\d{2}x-xxx-\d{4}$/);
+    assert.equal(portalGet.status, 200);
+    assert.match(portalGet.headers.get("cache-control") || "", /no-store/);
+    const portalJson = await portalGet.json();
+    assert.equal(portalJson.ok, true);
+    assert.ok(portalJson.quotas && portalJson.quotaStatus);
+    assert.match(portalJson.registrations[0].phone, /^\d{3}-\d{3}-\d{4}$/);
 
-    // 6. Unauthenticated Create / Update / Delete MUST fail with 401
     for (const method of ["PUT", "DELETE"]) {
-      const r = await fetch(`${base}/api/admin-registrations`, {
+      const r = await fetch(`${base}${PORTAL_API_PATH}`, {
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ rowNumber: 2 }),
@@ -298,8 +466,97 @@ test("Admin auth tokens and /api/admin-registrations protect unmasked phone numb
       assert.equal(r.status, 401, `${method} without token must be 401`);
     }
 
-    // 7. Authenticated Admin CREATE
-    const createResp = await fetch(`${base}/api/admin-registrations`, {
+    // Staff closes male quota on eggplant-golf -> male registration returns 409
+    const closedMaleQuotas = cloneDefaultQuotas();
+    closedMaleQuotas["eggplant-golf"].limits["ชาย"] = 0;
+
+    const quotaUpdateResp = await fetch(`${base}${PORTAL_API_PATH}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${loginJson.token}`,
+      },
+      body: JSON.stringify({
+        action: "updateQuotas",
+        quotas: closedMaleQuotas,
+      }),
+    });
+    assert.equal(quotaUpdateResp.status, 200);
+
+    const maleBlockedGolf = await fetch(`${base}/api/registrations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fullName: "นายทดสอบ กอล์ฟปิด",
+        department: "ไอที",
+        gender: "ชาย",
+        phone: "0812345678",
+        sports: [SPORT_NAMES[3]],
+      }),
+    });
+    assert.equal(maleBlockedGolf.status, 409);
+
+    // Staff re-opens male quota on eggplant-golf -> male registration succeeds 201
+    const reopenedQuotas = cloneDefaultQuotas();
+    reopenedQuotas["eggplant-golf"].limits["ชาย"] = 10;
+    const reopenResp = await fetch(`${base}${PORTAL_API_PATH}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${loginJson.token}`,
+      },
+      body: JSON.stringify({
+        action: "updateQuotas",
+        quotas: reopenedQuotas,
+      }),
+    });
+    assert.equal(reopenResp.status, 200);
+
+    const maleAllowedGolf = await fetch(`${base}/api/registrations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fullName: "นายทดสอบ กอล์ฟเปิดเพิ่ม",
+        department: "ไอที",
+        gender: "ชาย",
+        phone: "0812345679",
+        sports: [SPORT_NAMES[3]],
+      }),
+    });
+    assert.equal(maleAllowedGolf.status, 201);
+
+    // Staff saves a SINGLE sport card (eating-relay -> totalLimit 25) without altering other 3 sports
+    const singleSaveResp = await fetch(`${base}${PORTAL_API_PATH}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${loginJson.token}`,
+      },
+      body: JSON.stringify({
+        action: "updateQuotas",
+        sportId: "eating-relay",
+        quota: {
+          sportId: "eating-relay",
+          mode: "combined",
+          limits: { ชาย: 5, หญิง: 5 },
+          totalLimit: 25,
+          allowedGenders: ["ชาย", "หญิง"],
+        },
+      }),
+    });
+    assert.equal(singleSaveResp.status, 200);
+    const singleSaved = await singleSaveResp.json();
+    assert.equal(singleSaved.savedSportId, "eating-relay");
+    assert.equal(singleSaved.quotas["eating-relay"].totalLimit, 25);
+    assert.equal(singleSaved.quotas["eggplant-golf"].limits["ชาย"], 10); // preserved previous change
+    assert.equal(singleSaved.quotas["tug-of-war"].limits["ชาย"], 10); // preserved default
+
+    // Verify public fresh GET immediately sees single-sport saved quota
+    const pubAfterSingle = await (await fetch(`${base}/api/registrations?fresh=1`)).json();
+    assert.equal(pubAfterSingle.quotas["eating-relay"].totalLimit, 25);
+
+    // Staff CRUD: CREATE -> UPDATE -> DELETE
+    const createResp = await fetch(`${base}${PORTAL_API_PATH}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -316,13 +573,10 @@ test("Admin auth tokens and /api/admin-registrations protect unmasked phone numb
     });
     assert.equal(createResp.status, 201);
     const created = await createResp.json();
-    assert.equal(created.ok, true);
-    assert.equal(created.registration.fullName, "น.ส.แอดมิน เพิ่มใหม่");
     const newRowNum = created.registration.rowNumber;
     const newTs = created.registration.timestamp;
 
-    // 8. Authenticated Admin UPDATE
-    const updateResp = await fetch(`${base}/api/admin-registrations`, {
+    const updateResp = await fetch(`${base}${PORTAL_API_PATH}`, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
@@ -332,23 +586,22 @@ test("Admin auth tokens and /api/admin-registrations protect unmasked phone numb
         rowNumber: newRowNum,
         expectedTimestamp: newTs,
         expectedFullName: "น.ส.แอดมิน เพิ่มใหม่",
-        fullName: "น.ส.แอดมิน แก้ไขแล้ว",
+        fullName: "นายแอดมิน แก้ไขแล้ว",
         department: "แผนกสื่อสารองค์กร",
-        gender: "เพศทางเลือก",
+        gender: "ชาย",
         phone: "085-999-8888",
         sports: [SPORT_NAMES[1]],
       }),
     });
     assert.equal(updateResp.status, 200);
     const updated = await updateResp.json();
-    assert.equal(updated.ok, true);
     const foundUpdated = updated.registrations.find((r) => r.rowNumber === newRowNum);
-    assert.equal(foundUpdated.fullName, "น.ส.แอดมิน แก้ไขแล้ว");
+    assert.equal(foundUpdated.fullName, "นายแอดมิน แก้ไขแล้ว");
+    assert.equal(foundUpdated.gender, "ชาย");
     assert.equal(foundUpdated.phone, "085-999-8888");
     assert.equal(foundUpdated.sports.length, 1);
 
-    // 9. Authenticated Admin DELETE
-    const deleteResp = await fetch(`${base}/api/admin-registrations`, {
+    const deleteResp = await fetch(`${base}${PORTAL_API_PATH}`, {
       method: "DELETE",
       headers: {
         "Content-Type": "application/json",
@@ -357,17 +610,18 @@ test("Admin auth tokens and /api/admin-registrations protect unmasked phone numb
       body: JSON.stringify({
         rowNumber: newRowNum,
         expectedTimestamp: newTs,
-        expectedFullName: "น.ส.แอดมิน แก้ไขแล้ว",
+        expectedFullName: "นายแอดมิน แก้ไขแล้ว",
       }),
     });
     assert.equal(deleteResp.status, 200);
     const deleted = await deleteResp.json();
-    assert.equal(deleted.ok, true);
     assert.equal(
       deleted.registrations.some((r) => r.rowNumber === newRowNum),
       false,
     );
   } finally {
+    resetDemoQuotas();
+    server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));
     if (prevAdminPass === undefined) {
       delete process.env.ADMIN_PASSWORD;

@@ -4,7 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>Admin • รายชื่อและเบอร์โทรนักกีฬา Moonfire Empire (WUH)</title>
+    <meta name="referrer" content="no-referrer" />
+    <title>ระบบจัดการรายชื่อและโควต้ากีฬา • Moonfire Empire (WUH)</title>
     <meta name="theme-color" content="#C81E3A" />
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -19,7 +20,7 @@
       src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"
       defer
     ></script>
-    <script type="module" src="/admin.js"></script>
+    <script type="module" src="/portal-a1376fe06d02.js"></script>
   </head>
   <body>
     <div class="bg-motion" aria-hidden="true">
@@ -38,8 +39,8 @@
         <a href="/" class="brand">
           <span class="brand-flame" aria-hidden="true">🔐</span>
           <span class="brand-text">
-            <strong>Moonfire Admin</strong>
-            <small>ระบบดูรายชื่อและเบอร์โทรเต็ม • WUH</small>
+            <strong>Moonfire Staff Console</strong>
+            <small>ระบบจัดการโควต้า รายชื่อ และเบอร์โทรเต็ม • WUH</small>
           </span>
         </a>
 
@@ -58,10 +59,10 @@
         <section class="admin-login-wrap" id="admin-login-view">
           <div class="card admin-login-card">
             <div class="admin-lock-badge" aria-hidden="true">🛡️</div>
-            <h1>เข้าสู่ระบบผู้ดูแล (Admin)</h1>
+            <h1>เข้าสู่ระบบจัดการทีมงาน</h1>
             <p class="section-desc">
-              สำหรับทีมงานดูรายชื่อนักกีฬาพร้อม <strong>เบอร์โทรเต็ม</strong>
-              (ที่ซ่อน/Mask ไว้บนหน้าสาธารณะ) และดาวน์โหลดไฟล์ Excel/CSV
+              สำหรับเจ้าหน้าที่ตั้งค่าโควต้ากีฬา ดูรายชื่อพร้อม <strong>เบอร์โทรเต็ม</strong>
+              และส่งออกไฟล์ PDF / Excel / CSV
             </p>
 
             <form id="admin-login-form" class="admin-login-form" novalidate>
@@ -90,17 +91,17 @@
               <div class="form-alert hidden" id="login-error" role="alert"></div>
 
               <button type="submit" class="btn btn-primary btn-submit" id="login-btn">
-                เข้าสู่ระบบผู้ดูแล 🔐
+                เข้าสู่ระบบจัดการ 🔐
               </button>
             </form>
 
             <p class="admin-login-hint">
-              🔒 ข้อมูลหน้านี้ไม่ถูก Cache บน CDN และเซสชันจะล้างอัตโนมัติเมื่อปิดแท็บเบราว์เซอร์
+              🔒 ลิงก์หน้านี้ถูกเข้ารหัส ไม่ถูกเก็บใน Search Engine และล้างเซสชันอัตโนมัติเมื่อปิดแท็บ
             </p>
           </div>
         </section>
 
-        <!-- Authenticated Admin Dashboard View -->
+        <!-- Authenticated Console View -->
         <section class="hidden" id="admin-dashboard-view">
           <div class="demo-banner admin-mode-banner hidden" id="admin-demo-banner" role="status">
             🧪 โหมดตัวอย่าง (Demo Mode) — ยังไม่ได้เชื่อมต่อ Google Sheet จริง
@@ -110,7 +111,7 @@
             <div class="live-indicator">
               <span class="live-dot" id="admin-live-dot" aria-hidden="true"></span>
               <div>
-                <strong id="admin-status-text">โหมดผู้ดูแลระบบ (แสดงเบอร์โทรเต็ม)</strong>
+                <strong id="admin-status-text">โหมดผู้ดูแลระบบ (จัดการโควต้า + รายชื่อเต็ม)</strong>
                 <p class="live-meta">
                   อัปเดตล่าสุด: <span id="admin-updated">-</span> • เฉพาะเจ้าหน้าที่ที่ได้รับสิทธิ์เท่านั้น
                 </p>
@@ -177,6 +178,33 @@
             </article>
           </div>
 
+          <!-- Dynamic Sport Quota Management Card -->
+          <article class="card quota-manager-card" id="quota-manager-card">
+            <div class="quota-manager-head">
+              <div>
+                <h3>⚙️ ตั้งค่าโควต้าแต่ละชนิดกีฬา (เปิดรับจำนวนเพิ่มได้ตลอด)</h3>
+                <p class="card-sub">
+                  กำหนดจำนวนรับแยก ชาย / หญิง หรือโควต้ารวมของแต่ละกีฬา
+                  (ใส่ <code>0</code> = ปิดรับเพศนั้น • เมื่อเต็ม การ์ดในหน้าลงทะเบียนจะเปลี่ยนเป็นสีเทาพร้อมคาดข้อความ “เต็มแล้ว” อัตโนมัติ)
+                </p>
+              </div>
+              <div class="quota-manager-actions">
+                <button type="button" class="btn btn-outline btn-sm" id="quota-reset-btn">
+                  ↩️ คืนค่าเริ่มต้น
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" id="quota-save-btn">
+                  💾 บันทึกทั้งหมด
+                </button>
+              </div>
+            </div>
+
+            <div class="form-alert hidden" id="quota-error" role="alert"></div>
+
+            <div class="quota-grid" id="quota-grid">
+              <!-- Rendered dynamically by portal JS -->
+            </div>
+          </article>
+
           <!-- Full Phone Registrations Table -->
           <article class="card table-card">
             <div class="table-header">
@@ -205,7 +233,6 @@
                     <option value="">เพศ: ทั้งหมด</option>
                     <option value="ชาย">ชาย</option>
                     <option value="หญิง">หญิง</option>
-                    <option value="เพศทางเลือก">เพศทางเลือก</option>
                   </select>
                 </label>
               </div>
@@ -308,10 +335,6 @@
                 <label class="gender-pill">
                   <input type="radio" name="crud-gender" value="หญิง" required />
                   <span class="gender-pill-box">หญิง</span>
-                </label>
-                <label class="gender-pill">
-                  <input type="radio" name="crud-gender" value="เพศทางเลือก" required />
-                  <span class="gender-pill-box">เพศทางเลือก</span>
                 </label>
               </div>
             </div>

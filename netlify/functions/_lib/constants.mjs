@@ -1,4 +1,4 @@
-export const GENDERS = ["ชาย", "หญิง", "เพศทางเลือก"];
+export const GENDERS = ["ชาย", "หญิง"];
 
 export const SPORTS = [
   {
@@ -60,3 +60,9 @@ export const SHEET_HEADERS = [
   "กีฬาที่สมัคร",
   "จำนวนกีฬา",
 ];
+
+// Encoded staff portal paths (must never contain the word "admin")
+export const PORTAL_PAGE_SLUG = "mfe-3af6f41e6d8f8bb1b6d5";
+export const PORTAL_API_SLUG = "portal-a1376fe06d02";
+export const PORTAL_PAGE_PATH = `/${PORTAL_PAGE_SLUG}`;
+export const PORTAL_API_PATH = `/api/${PORTAL_API_SLUG}`;

@@ -1,6 +1,12 @@
 import { SPORTS } from "./_lib/constants.mjs";
 import {
+  checkRegistrationQuota,
+  computeSportQuotaStatus,
+  getDemoQuotas,
+} from "./_lib/quotas.mjs";
+import {
   appendRegistrationToSheet,
+  fetchQuotasFromSheet,
   fetchRegistrationsFromSheet,
   getGoogleConfig,
 } from "./_lib/sheets.mjs";
@@ -10,7 +16,7 @@ import {
   validateRegistrationPayload,
 } from "./_lib/validation.mjs";
 
-const CACHE_TTL_MS = 8_000;
+const CACHE_TTL_MS = 2_000;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_POSTS = 12;
 const MAX_BODY_BYTES = 16_384;
@@ -18,6 +24,11 @@ const MAX_BODY_BYTES = 16_384;
 let cachedPayload = null;
 let cacheTimestamp = 0;
 const ipPostLog = new Map();
+
+export function invalidateRegistrationsCache() {
+  cachedPayload = null;
+  cacheTimestamp = 0;
+}
 
 // Sample data used ONLY when Google Sheet env vars are not yet configured (Demo Mode)
 const demoStore = [
@@ -44,12 +55,12 @@ const demoStore = [
   {
     id: "demo-2",
     timestamp: "2026-12-08 09:12:04",
-    fullName: "คุณณัฐพล สดใส (ตัวอย่าง)",
+    fullName: "นายณัฐพล สดใส (ตัวอย่าง)",
     department: "แผนกเภสัชกรรม",
-    gender: "เพศทางเลือก",
+    gender: "ชาย",
     maskedPhone: "06x-xxx-3194",
-    sports: [SPORTS[2].name, SPORTS[3].name],
-    sportCount: 2,
+    sports: [SPORTS[2].name],
+    sportCount: 1,
   },
   {
     id: "demo-1",
@@ -99,6 +110,8 @@ async function handleGet(request, config) {
   const fresh = url.searchParams.get("fresh") === "1";
 
   if (!config.configured) {
+    const quotas = getDemoQuotas();
+    const quotaStatus = computeSportQuotaStatus(demoStore, quotas);
     return jsonResponse(
       {
         ok: true,
@@ -106,6 +119,8 @@ async function handleGet(request, config) {
         configured: false,
         updatedAt: formatBangkokTimestamp(),
         summary: buildDashboardSummary(demoStore),
+        quotas,
+        quotaStatus,
         registrations: demoStore,
       },
       200,
@@ -116,19 +131,26 @@ async function handleGet(request, config) {
   const now = Date.now();
   if (!fresh && cachedPayload && now - cacheTimestamp < CACHE_TTL_MS) {
     return jsonResponse(cachedPayload, 200, {
-      "Cache-Control": "public, max-age=5, stale-while-revalidate=10",
-      "Netlify-CDN-Cache-Control": "public, s-maxage=8, stale-while-revalidate=15",
+      "Cache-Control": "no-cache",
+      "Netlify-CDN-Cache-Control": "public, s-maxage=2",
       "X-Cache": "HIT",
     });
   }
 
-  const registrations = await fetchRegistrationsFromSheet(config);
+  const [registrations, quotas] = await Promise.all([
+    fetchRegistrationsFromSheet(config),
+    fetchQuotasFromSheet(config),
+  ]);
+  const quotaStatus = computeSportQuotaStatus(registrations, quotas);
+
   const payload = {
     ok: true,
     mode: "live",
     configured: true,
     updatedAt: formatBangkokTimestamp(),
     summary: buildDashboardSummary(registrations),
+    quotas,
+    quotaStatus,
     registrations,
   };
 
@@ -136,10 +158,8 @@ async function handleGet(request, config) {
   cacheTimestamp = now;
 
   return jsonResponse(payload, 200, {
-    "Cache-Control": fresh ? "no-store" : "public, max-age=5, stale-while-revalidate=10",
-    "Netlify-CDN-Cache-Control": fresh
-      ? "no-store"
-      : "public, s-maxage=8, stale-while-revalidate=15",
+    "Cache-Control": fresh ? "no-store" : "no-cache",
+    "Netlify-CDN-Cache-Control": fresh ? "no-store" : "public, s-maxage=2",
     "X-Cache": "MISS",
   });
 }
@@ -206,8 +226,36 @@ async function handlePost(request, config) {
   };
 
   if (!config.configured) {
+    const quotas = getDemoQuotas();
+    const quotaCheck = checkRegistrationQuota(
+      validData.sports,
+      validData.gender,
+      demoStore,
+      quotas,
+    );
+    if (!quotaCheck.allowed) {
+      const combinedMsg = quotaCheck.issues.map((i) => i.message).join(" • ");
+      return jsonResponse(
+        {
+          ok: false,
+          code: "QUOTA_EXCEEDED",
+          error: `ไม่สามารถสมัครได้: ${combinedMsg}`,
+          errors: { sports: combinedMsg },
+          quotaIssues: quotaCheck.issues,
+          quotas,
+          quotaStatus: quotaCheck.quotaStatus,
+          summary: buildDashboardSummary(demoStore),
+          registrations: demoStore,
+        },
+        409,
+        { "Cache-Control": "no-store" },
+      );
+    }
+
     demoStore.unshift(publicRecord);
-    if (demoStore.length > 100) demoStore.pop();
+    if (demoStore.length > 200) demoStore.pop();
+    const nextQuotaStatus = computeSportQuotaStatus(demoStore, quotas);
+
     return jsonResponse(
       {
         ok: true,
@@ -216,9 +264,42 @@ async function handlePost(request, config) {
         message: "บันทึกในโหมดทดสอบสำเร็จ (ยังไม่ได้เชื่อมต่อ Google Sheet จริง)",
         registration: publicRecord,
         summary: buildDashboardSummary(demoStore),
+        quotas,
+        quotaStatus: nextQuotaStatus,
         registrations: demoStore,
       },
       201,
+      { "Cache-Control": "no-store" },
+    );
+  }
+
+  // Always check live registrations + latest quotas directly from Google Sheets before appending
+  const [liveRegistrations, liveQuotas] = await Promise.all([
+    fetchRegistrationsFromSheet(config),
+    fetchQuotasFromSheet(config),
+  ]);
+  const quotaCheck = checkRegistrationQuota(
+    validData.sports,
+    validData.gender,
+    liveRegistrations,
+    liveQuotas,
+  );
+  if (!quotaCheck.allowed) {
+    invalidateRegistrationsCache();
+    const combinedMsg = quotaCheck.issues.map((i) => i.message).join(" • ");
+    return jsonResponse(
+      {
+        ok: false,
+        code: "QUOTA_EXCEEDED",
+        error: `ไม่สามารถสมัครได้: ${combinedMsg}`,
+        errors: { sports: combinedMsg },
+        quotaIssues: quotaCheck.issues,
+        quotas: liveQuotas,
+        quotaStatus: quotaCheck.quotaStatus,
+        summary: buildDashboardSummary(liveRegistrations),
+        registrations: liveRegistrations,
+      },
+      409,
       { "Cache-Control": "no-store" },
     );
   }
@@ -233,8 +314,10 @@ async function handlePost(request, config) {
   });
 
   // Invalidate server cache so next read reflects the new row immediately
-  cachedPayload = null;
-  cacheTimestamp = 0;
+  invalidateRegistrationsCache();
+
+  const updatedRegistrations = [publicRecord, ...liveRegistrations];
+  const updatedQuotaStatus = computeSportQuotaStatus(updatedRegistrations, liveQuotas);
 
   return jsonResponse(
     {
@@ -243,6 +326,9 @@ async function handlePost(request, config) {
       configured: true,
       message: "ลงทะเบียนนักกีฬาสำเร็จ!",
       registration: publicRecord,
+      summary: buildDashboardSummary(updatedRegistrations),
+      quotas: liveQuotas,
+      quotaStatus: updatedQuotaStatus,
     },
     201,
     { "Cache-Control": "no-store" },

@@ -11,20 +11,14 @@
   status = 200
 
 [[redirects]]
-  from = "/admin"
-  to = "/admin.html"
+  from = "/mfe-3af6f41e6d8f8bb1b6d5"
+  to = "/mfe-3af6f41e6d8f8bb1b6d5.html"
   status = 200
 
 [[redirects]]
-  from = "/admin/"
-  to = "/admin.html"
+  from = "/mfe-3af6f41e6d8f8bb1b6d5/"
+  to = "/mfe-3af6f41e6d8f8bb1b6d5.html"
   status = 200
-
-[[headers]]
-  for = "/admin*"
-  [headers.values]
-    X-Robots-Tag = "noindex, nofollow"
-    Cache-Control = "no-store"
 
 [[headers]]
   for = "/*"
@@ -34,6 +28,19 @@
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
     Content-Security-Policy = "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+
+[[headers]]
+  for = "/mfe-3af6f41e6d8f8bb1b6d5*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "no-store"
+    Referrer-Policy = "no-referrer"
+
+[[headers]]
+  for = "/portal-a1376fe06d02*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "no-store"
 
 [[headers]]
   for = "/assets/*"

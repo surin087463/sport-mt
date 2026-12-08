@@ -98,96 +98,141 @@
     </div>
 
     <main>
-      <!-- Hero / Cover Section -->
+      <!-- Hero / Cover Section (Unified Card width matching Registration Card below) -->
       <section class="hero-section">
-        <div class="container hero-grid">
-          <div class="hero-poster-wrap">
-            <figure class="poster-frame">
-              <img
-                src="/assets/cover.webp"
-                alt="ภาพปก จักรพรรดินีแห่งจักรวรรดิ เปลวเพลิงจันทรา (สีแดง) - Moonfire Empire WUH"
-                width="1080"
-                height="1350"
-                fetchpriority="high"
-              />
-            </figure>
-          </div>
-
-          <div class="hero-content">
-            <div class="hero-eyebrow">
-              <span class="pulse-dot" aria-hidden="true"></span>
-              เปิดรับสมัครแล้ววันนี้ • ทีมสีแดง (WUH)
+        <div class="container">
+          <div class="card hero-card">
+            <!-- Subtle Motion Graphic Decorative Accents inside Hero Card -->
+            <div class="hero-card-decor" aria-hidden="true">
+              <svg class="hero-card-rings" viewBox="0 0 360 360" fill="none">
+                <circle cx="180" cy="180" r="150" stroke="url(#hcRingA)" stroke-width="1.2" stroke-dasharray="5 9" />
+                <circle cx="180" cy="180" r="108" stroke="url(#hcRingB)" stroke-width="1" stroke-dasharray="3 7" />
+                <circle cx="180" cy="30" r="4" fill="#F59E0B" opacity="0.55" />
+                <circle cx="288" cy="180" r="3" fill="#E11D48" opacity="0.45" />
+                <defs>
+                  <linearGradient id="hcRingA" x1="30" y1="30" x2="330" y2="330" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="#F59E0B" stop-opacity="0.34" />
+                    <stop offset="1" stop-color="#C81E3A" stop-opacity="0.14" />
+                  </linearGradient>
+                  <linearGradient id="hcRingB" x1="72" y1="72" x2="288" y2="288" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="#E11D48" stop-opacity="0.22" />
+                    <stop offset="1" stop-color="#F59E0B" stop-opacity="0.22" />
+                  </linearGradient>
+                </defs>
+              </svg>
+              <span class="hero-float-spark hs-1">✦</span>
+              <span class="hero-float-spark hs-2">✧</span>
+              <span class="hero-float-spark hs-3">✦</span>
             </div>
 
-            <h1 class="hero-title">
-              <span class="text-gradient">ขอพลังชาวอาณาจักรแห่งไฟ</span> ❤️‍🔥
-            </h1>
-
-            <div class="hero-callout">
-              <p class="hero-callout-lead">
-                หากคุณมีความสามารถ ได้โปรดโชว์ฝีมือ ลงชื่อแสดงตน เพื่อเป็นตัวแทน
-              </p>
-              <p class="hero-callout-realm">
-                นักกีฬาเฮอา แห่งดินแดนจักรพรรดินีแห่งจักรวรรดิเปลวเพลิง
-                <strong>“จันทราอาณาแห่งไฟ”</strong>
-              </p>
-            </div>
-
-            <p class="hero-subtitle">
-              เปิดรับสมัครกีฬาฮาเฮ 4 ชนิด — เลือกสนุกได้มากกว่า 1 ชนิดกีฬา สมัครง่ายใน 1 นาที
-              พร้อมดูรายชื่อและกราฟแบบ Realtime ทันที!
-            </p>
-
-            <!-- Primary Quick Actions -->
-            <div class="hero-actions">
-              <button type="button" class="btn btn-primary btn-lg" data-nav="register">
-                <span class="btn-icon" aria-hidden="true">✨</span>
-                <span>สมัครแข่งเลย</span>
-              </button>
-              <button type="button" class="btn btn-secondary btn-lg" data-nav="dashboard">
-                <span class="btn-icon" aria-hidden="true">📊</span>
-                <span>ดูรายการที่สมัคร</span>
-              </button>
-            </div>
-
-            <!-- Live Quick Stats Strip -->
-            <div class="hero-stats" aria-label="สรุปยอดผู้สมัครล่าสุด">
-              <div class="hero-stat-item">
-                <span class="hero-stat-label">นักกีฬาสมัครแล้ว</span>
-                <strong class="hero-stat-value" id="hero-athletes">0</strong>
-                <span class="hero-stat-unit">คน</span>
+            <div class="hero-grid">
+              <div class="hero-poster-wrap">
+                <div class="poster-aura" aria-hidden="true"></div>
+                <figure class="poster-frame">
+                  <img
+                    src="/assets/cover.webp"
+                    alt="ภาพปก จักรพรรดินีแห่งจักรวรรดิ เปลวเพลิงจันทรา (สีแดง) - Moonfire Empire WUH"
+                    width="1080"
+                    height="1350"
+                    fetchpriority="high"
+                  />
+                </figure>
               </div>
-              <div class="hero-stat-divider" aria-hidden="true"></div>
-              <div class="hero-stat-item">
-                <span class="hero-stat-label">ยอดลงแข่งรวม</span>
-                <strong class="hero-stat-value" id="hero-entries">0</strong>
-                <span class="hero-stat-unit">รายการ</span>
-              </div>
-              <div class="hero-stat-divider" aria-hidden="true"></div>
-              <div class="hero-stat-item">
-                <span class="hero-stat-label">แผนกที่เข้าร่วม</span>
-                <strong class="hero-stat-value" id="hero-depts">0</strong>
-                <span class="hero-stat-unit">แผนก</span>
+
+              <div class="hero-content">
+                <div class="hero-eyebrow hero-stagger-1">
+                  <span class="pulse-dot" aria-hidden="true"></span>
+                  เปิดรับสมัครแล้ววันนี้ • ทีมสีแดง (WUH)
+                </div>
+
+                <h1 class="hero-title hero-stagger-2">
+                  <span class="text-gradient">ขอพลังชาวอาณาจักรแห่งไฟ</span>
+                  <span class="hero-heart-beat" aria-hidden="true">❤️‍🔥</span>
+                </h1>
+
+                <div class="hero-callout hero-stagger-3">
+                  <p class="hero-callout-lead">
+                    หากคุณมีความสามารถ ได้โปรดโชว์ฝีมือ ลงชื่อแสดงตน เพื่อเป็นตัวแทน
+                  </p>
+                  <p class="hero-callout-realm">
+                    นักกีฬาเฮอา แห่งดินแดนจักรพรรดินีแห่งจักรวรรดิเปลวเพลิง
+                    <strong>“จันทราอาณาแห่งไฟ”</strong>
+                  </p>
+                </div>
+
+                <p class="hero-subtitle hero-stagger-4">
+                  เปิดรับสมัครกีฬาฮาเฮ 4 ชนิด — เลือกสนุกได้มากกว่า 1 ชนิดกีฬาตามโควต้าที่เปิดรับ
+                  สมัครง่ายใน 1 นาที พร้อมดูรายชื่อและกราฟแบบ Realtime ทันที!
+                </p>
+
+                <!-- Primary Quick Actions -->
+                <div class="hero-actions hero-stagger-4">
+                  <button type="button" class="btn btn-primary btn-lg btn-shimmer" data-nav="register">
+                    <span class="btn-icon" aria-hidden="true">✨</span>
+                    <span>สมัครแข่งเลย</span>
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-lg" data-nav="dashboard">
+                    <span class="btn-icon" aria-hidden="true">📊</span>
+                    <span>ดูรายการที่สมัคร</span>
+                  </button>
+                </div>
+
+                <!-- Live Quick Stats Strip (Full Column Width 3-Col Grid) -->
+                <div class="hero-stats hero-stagger-5" aria-label="สรุปยอดผู้สมัครล่าสุด">
+                  <div class="hero-stat-item">
+                    <span class="hero-stat-label">นักกีฬาสมัครแล้ว</span>
+                    <div class="hero-stat-row">
+                      <strong class="hero-stat-value" id="hero-athletes">0</strong>
+                      <span class="hero-stat-unit">คน</span>
+                    </div>
+                  </div>
+                  <div class="hero-stat-item">
+                    <span class="hero-stat-label">ยอดลงแข่งรวม</span>
+                    <div class="hero-stat-row">
+                      <strong class="hero-stat-value" id="hero-entries">0</strong>
+                      <span class="hero-stat-unit">รายการ</span>
+                    </div>
+                  </div>
+                  <div class="hero-stat-item">
+                    <span class="hero-stat-label">แผนกที่เข้าร่วม</span>
+                    <div class="hero-stat-row">
+                      <strong class="hero-stat-value" id="hero-depts">0</strong>
+                      <span class="hero-stat-unit">แผนก</span>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <!-- Compact Sports Overview Preview -->
+            <!-- Balanced Full-Width Sports Overview Strip inside Hero Card -->
+            <div class="hero-card-divider" aria-hidden="true"></div>
             <button
               type="button"
-              class="banner-preview-btn"
+              class="hero-banner-strip"
               id="open-banner-modal"
               aria-label="เปิดดูภาพรวมกีฬาฮาเฮทั้ง 4 ชนิดแบบเต็มจอ"
             >
-              <img
-                src="/assets/sports-banner.webp"
-                alt="กิจกรรม กีฬาฮาเฮ 4 ชนิด"
-                width="1280"
-                height="720"
-                loading="lazy"
-              />
-              <span class="banner-preview-caption">
-                🔍 คลิกเพื่อดูโปสเตอร์ “กีฬาฮาเฮ 4 ชนิด” ขนาดเต็ม
-              </span>
+              <div class="hero-banner-thumb">
+                <img
+                  src="/assets/sports-banner.webp"
+                  alt="กิจกรรม กีฬาฮาเฮ 4 ชนิด"
+                  width="1280"
+                  height="720"
+                  loading="lazy"
+                />
+              </div>
+              <div class="hero-banner-info">
+                <div class="hero-banner-head">
+                  <span class="hero-banner-kicker">🔥 กิจกรรมกีฬาฮาเฮ 4 ชนิด</span>
+                  <span class="hero-banner-zoom-pill">🔍 คลิกดูโปสเตอร์ขนาดเต็ม</span>
+                </div>
+                <p class="hero-banner-desc">
+                  เช็กสถานะโควต้าว่างแบบ Realtime ของทั้ง 4 ชนิดกีฬา แล้วแตะเลือกด้านล่างได้เลย
+                </p>
+                <div class="hero-quota-pills" id="hero-quota-pills">
+                  <!-- Rendered dynamically by app.js -->
+                </div>
+              </div>
             </button>
           </div>
         </div>
@@ -204,7 +249,7 @@
                   <span class="section-chip">ขั้นตอนง่ายๆ 2 ส่วน • เลือกกีฬาก่อนแล้วค่อยกรอกข้อมูล</span>
                   <h2>ลงทะเบียนนักกีฬา Show Proud ✨</h2>
                   <p class="section-desc">
-                    เริ่มจากคลิกเลือกชนิดกีฬาที่อยากร่วมสนุกด้านล่าง (เลือกได้มากกว่า 1 รายการ)
+                    เริ่มจากคลิกเลือกชนิดกีฬาที่อยากร่วมสนุกด้านล่าง (เลือกได้มากกว่า 1 รายการตามโควต้าที่เปิดรับ)
                     แล้วกรอกข้อมูลผู้สมัครให้ครบทุกช่อง (<span class="req-star">*</span> บังคับกรอกทุกช่อง)
                   </p>
                 </div>
@@ -231,8 +276,10 @@
                   </legend>
                   <p class="block-subtitle">
                     แตะที่การ์ดกีฬาเพื่อเลือกได้เลย —
-                    <strong>1 คนเลือกได้หลายชนิดกีฬา (ไม่จำกัดจำนวน)</strong>
+                    <strong>1 คนเลือกได้หลายชนิดกีฬา (ตามจำนวนที่เปิดรับของแต่ละกีฬา)</strong>
                   </p>
+
+                  <div class="quota-notice-bar hidden" id="quota-gender-notice" role="status"></div>
 
                   <div class="sports-grid" id="sports-selector">
                     <!-- Rendered dynamically by app.js with all 4 sport cards -->
@@ -319,13 +366,10 @@
                             <span aria-hidden="true">🙋‍♀️</span> หญิง
                           </span>
                         </label>
-                        <label class="gender-pill">
-                          <input type="radio" name="gender" value="เพศทางเลือก" required />
-                          <span class="gender-pill-box">
-                            <span aria-hidden="true">🌈</span> เพศทางเลือก
-                          </span>
-                        </label>
                       </div>
+                      <p class="field-hint">
+                        ✨ การเลือกเพศจะตรวจสอบสิทธิ์และโควต้าว่างของแต่ละกีฬาให้อัตโนมัติ
+                      </p>
                       <p class="field-error" id="err-gender" role="alert"></p>
                     </div>
 
@@ -360,7 +404,7 @@
                   <div class="selected-summary" id="submit-sports-summary">
                     กรุณาเลือกกีฬาและกรอกข้อมูลให้ครบทั้ง 5 ช่อง
                   </div>
-                  <button type="submit" class="btn btn-primary btn-submit" id="submit-btn">
+                  <button type="submit" class="btn btn-primary btn-submit btn-shimmer" id="submit-btn">
                     <span class="submit-text">ยืนยันการสมัครแข่ง 🔥</span>
                     <span class="submit-spinner hidden" aria-hidden="true"></span>
                   </button>
@@ -451,7 +495,7 @@
                 <div class="card-head">
                   <div>
                     <h3>สัดส่วนตามเพศ</h3>
-                    <p class="card-sub">ชาย / หญิง / เพศทางเลือก</p>
+                    <p class="card-sub">ชาย / หญิง</p>
                   </div>
                 </div>
                 <div class="chart-wrap chart-wrap-sm">
@@ -493,7 +537,6 @@
                       <option value="">เพศ: ทั้งหมด</option>
                       <option value="ชาย">ชาย</option>
                       <option value="หญิง">หญิง</option>
-                      <option value="เพศทางเลือก">เพศทางเลือก</option>
                     </select>
                   </label>
                 </div>
@@ -531,7 +574,7 @@
       </section>
     </main>
 
-    <!-- Footer -->
+    <!-- Footer (Clean public footer — zero admin links) -->
     <footer class="site-footer">
       <div class="container footer-inner">
         <p>
@@ -539,8 +582,7 @@
           โรงพยาบาลศูนย์การแพทย์มหาวิทยาลัยวลัยลักษณ์ (WUH)
         </p>
         <p class="footer-sub">
-          บันทึกข้อมูลอย่างปลอดภัยตามหลักนโยบายการคุ้มครองข้อมูลส่วนบุคคล PDPA •
-          <a href="/admin" class="footer-admin-link">🔐 สำหรับผู้ดูแลระบบ (Admin)</a>
+          บันทึกข้อมูลอย่างปลอดภัยตามหลักนโยบายการคุ้มครองข้อมูลส่วนบุคคล PDPA
         </p>
       </div>
     </footer>

@@ -6,11 +6,20 @@ import {
 } from "./_lib/admin-auth.mjs";
 import { SPORTS } from "./_lib/constants.mjs";
 import {
+  computeSportQuotaStatus,
+  getDemoQuotas,
+  setDemoQuotas,
+  validateQuotasUpdatePayload,
+  validateSingleSportQuota,
+} from "./_lib/quotas.mjs";
+import {
   appendRegistrationToSheet,
   deleteRegistrationFromSheet,
   fetchAdminRegistrationsFromSheet,
+  fetchQuotasFromSheet,
   formatPhoneDisplay,
   getGoogleConfig,
+  saveQuotasToSheet,
   updateRegistrationInSheet,
 } from "./_lib/sheets.mjs";
 import {
@@ -18,13 +27,14 @@ import {
   formatBangkokTimestamp,
   validateRegistrationPayload,
 } from "./_lib/validation.mjs";
+import { invalidateRegistrationsCache } from "./registrations.mjs";
 
 const LOGIN_WINDOW_MS = 5 * 60_000;
 const LOGIN_MAX_FAILS = 8;
 const failedLoginLog = new Map();
 
 let demoNextRow = 6;
-const demoAdminRecords = [
+const demoPortalRecords = [
   {
     id: "demo-5",
     rowNumber: 5,
@@ -55,14 +65,14 @@ const demoAdminRecords = [
     id: "demo-3",
     rowNumber: 3,
     timestamp: "2026-12-08 09:12:04",
-    fullName: "คุณณัฐพล สดใส (ตัวอย่าง)",
+    fullName: "นายณัฐพล สดใส (ตัวอย่าง)",
     department: "แผนกเภสัชกรรม",
-    gender: "เพศทางเลือก",
+    gender: "ชาย",
     phone: "064-888-3194",
     phoneDigits: "0648883194",
     maskedPhone: "06x-xxx-3194",
-    sports: [SPORTS[2].name, SPORTS[3].name],
-    sportCount: 2,
+    sports: [SPORTS[2].name],
+    sportCount: 1,
   },
   {
     id: "demo-2",
@@ -87,6 +97,7 @@ function jsonResponse(body, status = 200) {
       "Cache-Control": "no-store, private",
       "Netlify-CDN-Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
+      "X-Robots-Tag": "noindex, nofollow",
     },
   });
 }
@@ -117,7 +128,7 @@ function clearFailedLogins(ip) {
   failedLoginLog.delete(ip);
 }
 
-function requireBearerAdmin(request, adminPassword) {
+function requireBearerStaff(request, adminPassword) {
   const authHeader = request.headers.get("authorization") || "";
   const match = authHeader.match(/^Bearer\s+(.+)$/i);
   const token = match ? match[1].trim() : "";
@@ -151,31 +162,42 @@ async function handleLogin(request, body, adminPassword) {
   });
 }
 
-async function buildAdminListPayload(config) {
+async function buildPortalListPayload(config) {
   if (!config.configured) {
+    const quotas = getDemoQuotas();
+    const quotaStatus = computeSportQuotaStatus(demoPortalRecords, quotas);
     return {
       ok: true,
       mode: "demo",
       configured: false,
       updatedAt: formatBangkokTimestamp(),
-      summary: buildDashboardSummary(demoAdminRecords),
-      registrations: demoAdminRecords,
+      summary: buildDashboardSummary(demoPortalRecords),
+      quotas,
+      quotaStatus,
+      registrations: demoPortalRecords,
     };
   }
 
-  const registrations = await fetchAdminRegistrationsFromSheet(config);
+  const [registrations, quotas] = await Promise.all([
+    fetchAdminRegistrationsFromSheet(config),
+    fetchQuotasFromSheet(config),
+  ]);
+  const quotaStatus = computeSportQuotaStatus(registrations, quotas);
+
   return {
     ok: true,
     mode: "live",
     configured: true,
     updatedAt: formatBangkokTimestamp(),
     summary: buildDashboardSummary(registrations),
+    quotas,
+    quotaStatus,
     registrations,
   };
 }
 
-async function handleGetAdminData(request, adminPassword) {
-  if (!requireBearerAdmin(request, adminPassword)) {
+async function handleGetPortalData(request, adminPassword) {
+  if (!requireBearerStaff(request, adminPassword)) {
     return jsonResponse(
       { ok: false, error: "เซสชันหมดอายุหรือยังไม่ได้เข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่" },
       401,
@@ -183,11 +205,11 @@ async function handleGetAdminData(request, adminPassword) {
   }
 
   const config = getGoogleConfig();
-  return jsonResponse(await buildAdminListPayload(config));
+  return jsonResponse(await buildPortalListPayload(config));
 }
 
-async function handleCreateAdminRecord(request, body, adminPassword) {
-  if (!requireBearerAdmin(request, adminPassword)) {
+async function handleCreateRecord(request, body, adminPassword) {
+  if (!requireBearerStaff(request, adminPassword)) {
     return jsonResponse({ ok: false, error: "กรุณาเข้าสู่ระบบผู้ดูแลก่อนทำรายการ" }, 401);
   }
 
@@ -222,10 +244,11 @@ async function handleCreateAdminRecord(request, body, adminPassword) {
       sports: d.sports,
       sportCount: d.sportCount,
     };
-    demoAdminRecords.unshift(rec);
+    demoPortalRecords.unshift(rec);
+    invalidateRegistrationsCache();
     return jsonResponse(
       {
-        ...(await buildAdminListPayload(config)),
+        ...(await buildPortalListPayload(config)),
         message: "เพิ่มรายชื่อนักกีฬาสำเร็จ (โหมดทดสอบ)",
         registration: rec,
       },
@@ -241,18 +264,78 @@ async function handleCreateAdminRecord(request, body, adminPassword) {
     phone: d.phone,
     sports: d.sports,
   });
+  invalidateRegistrationsCache();
 
   return jsonResponse(
     {
-      ...(await buildAdminListPayload(config)),
+      ...(await buildPortalListPayload(config)),
       message: "เพิ่มรายชื่อนักกีฬาเรียบร้อยแล้ว",
     },
     201,
   );
 }
 
-async function handleUpdateAdminRecord(request, adminPassword) {
-  if (!requireBearerAdmin(request, adminPassword)) {
+async function handleUpdateQuotas(body, config) {
+  // Support saving either a single sport card ({ sportId, quota }) or all 4 sports ({ quotas })
+  if (typeof body?.sportId === "string" && body.sportId.trim()) {
+    const single = validateSingleSportQuota(body.sportId.trim(), body.quota);
+    if (!single.valid) {
+      return jsonResponse({ ok: false, error: single.error }, 400);
+    }
+
+    const currentQuotas = config.configured
+      ? await fetchQuotasFromSheet(config)
+      : getDemoQuotas();
+    const mergedQuotas = {
+      ...currentQuotas,
+      [single.sport.id]: single.quota,
+    };
+
+    if (!config.configured) {
+      setDemoQuotas(mergedQuotas);
+      invalidateRegistrationsCache();
+      return jsonResponse({
+        ...(await buildPortalListPayload(config)),
+        savedSportId: single.sport.id,
+        message: `บันทึกโควต้า “${single.sport.shortName}” เรียบร้อยแล้ว (โหมดทดสอบ)`,
+      });
+    }
+
+    await saveQuotasToSheet(config, mergedQuotas);
+    invalidateRegistrationsCache();
+
+    return jsonResponse({
+      ...(await buildPortalListPayload(config)),
+      savedSportId: single.sport.id,
+      message: `บันทึกโควต้า “${single.sport.shortName}” เรียบร้อยแล้ว (มีผลทันที)`,
+    });
+  }
+
+  const validation = validateQuotasUpdatePayload(body);
+  if (!validation.valid) {
+    return jsonResponse({ ok: false, error: validation.error }, 400);
+  }
+
+  if (!config.configured) {
+    setDemoQuotas(validation.quotas);
+    invalidateRegistrationsCache();
+    return jsonResponse({
+      ...(await buildPortalListPayload(config)),
+      message: "บันทึกโควต้ากีฬาทั้งหมดเรียบร้อยแล้ว (โหมดทดสอบ)",
+    });
+  }
+
+  await saveQuotasToSheet(config, validation.quotas);
+  invalidateRegistrationsCache();
+
+  return jsonResponse({
+    ...(await buildPortalListPayload(config)),
+    message: "บันทึกโควต้ากีฬาทั้งหมดเรียบร้อยแล้ว (มีผลในหน้าลงทะเบียนทันที)",
+  });
+}
+
+async function handleUpdateRecord(request, adminPassword) {
+  if (!requireBearerStaff(request, adminPassword)) {
     return jsonResponse({ ok: false, error: "กรุณาเข้าสู่ระบบผู้ดูแลก่อนทำรายการ" }, 401);
   }
 
@@ -261,6 +344,12 @@ async function handleUpdateAdminRecord(request, adminPassword) {
     body = await request.json();
   } catch {
     return jsonResponse({ ok: false, error: "ข้อมูล JSON ไม่ถูกต้อง" }, 400);
+  }
+
+  const config = getGoogleConfig();
+
+  if (body?.action === "updateQuotas") {
+    return await handleUpdateQuotas(body, config);
   }
 
   const rowNumber = Number(body?.rowNumber);
@@ -280,16 +369,15 @@ async function handleUpdateAdminRecord(request, adminPassword) {
     );
   }
 
-  const config = getGoogleConfig();
   const d = validation.data;
 
   if (!config.configured) {
-    const idx = demoAdminRecords.findIndex((r) => r.rowNumber === rowNumber);
+    const idx = demoPortalRecords.findIndex((r) => r.rowNumber === rowNumber);
     if (idx === -1) {
       return jsonResponse({ ok: false, error: "ไม่พบข้อมูลที่ต้องการแก้ไข" }, 404);
     }
-    const existing = demoAdminRecords[idx];
-    demoAdminRecords[idx] = {
+    const existing = demoPortalRecords[idx];
+    demoPortalRecords[idx] = {
       ...existing,
       fullName: d.fullName,
       department: d.department,
@@ -300,8 +388,9 @@ async function handleUpdateAdminRecord(request, adminPassword) {
       sports: d.sports,
       sportCount: d.sportCount,
     };
+    invalidateRegistrationsCache();
     return jsonResponse({
-      ...(await buildAdminListPayload(config)),
+      ...(await buildPortalListPayload(config)),
       message: "แก้ไขข้อมูลเรียบร้อยแล้ว (โหมดทดสอบ)",
     });
   }
@@ -319,15 +408,16 @@ async function handleUpdateAdminRecord(request, adminPassword) {
       sports: d.sports,
     },
   });
+  invalidateRegistrationsCache();
 
   return jsonResponse({
-    ...(await buildAdminListPayload(config)),
+    ...(await buildPortalListPayload(config)),
     message: "แก้ไขข้อมูลนักกีฬาเรียบร้อยแล้ว",
   });
 }
 
-async function handleDeleteAdminRecord(request, adminPassword) {
-  if (!requireBearerAdmin(request, adminPassword)) {
+async function handleDeleteRecord(request, adminPassword) {
+  if (!requireBearerStaff(request, adminPassword)) {
     return jsonResponse({ ok: false, error: "กรุณาเข้าสู่ระบบผู้ดูแลก่อนทำรายการ" }, 401);
   }
 
@@ -346,13 +436,14 @@ async function handleDeleteAdminRecord(request, adminPassword) {
   const config = getGoogleConfig();
 
   if (!config.configured) {
-    const idx = demoAdminRecords.findIndex((r) => r.rowNumber === rowNumber);
+    const idx = demoPortalRecords.findIndex((r) => r.rowNumber === rowNumber);
     if (idx === -1) {
       return jsonResponse({ ok: false, error: "ไม่พบข้อมูลที่ต้องการลบ" }, 404);
     }
-    demoAdminRecords.splice(idx, 1);
+    demoPortalRecords.splice(idx, 1);
+    invalidateRegistrationsCache();
     return jsonResponse({
-      ...(await buildAdminListPayload(config)),
+      ...(await buildPortalListPayload(config)),
       message: "ลบรายชื่อเรียบร้อยแล้ว (โหมดทดสอบ)",
     });
   }
@@ -362,9 +453,10 @@ async function handleDeleteAdminRecord(request, adminPassword) {
     expectedTimestamp: body.expectedTimestamp,
     expectedFullName: body.expectedFullName,
   });
+  invalidateRegistrationsCache();
 
   return jsonResponse({
-    ...(await buildAdminListPayload(config)),
+    ...(await buildPortalListPayload(config)),
     message: "ลบรายชื่อนักกีฬาเรียบร้อยแล้ว",
   });
 }
@@ -389,7 +481,7 @@ export default async function handler(request) {
     }
 
     if (request.method === "GET") {
-      return await handleGetAdminData(request, adminPassword);
+      return await handleGetPortalData(request, adminPassword);
     }
 
     if (request.method === "POST") {
@@ -401,22 +493,22 @@ export default async function handler(request) {
       }
 
       if (body?.action === "create") {
-        return await handleCreateAdminRecord(request, body, adminPassword);
+        return await handleCreateRecord(request, body, adminPassword);
       }
       return await handleLogin(request, body, adminPassword);
     }
 
     if (request.method === "PUT") {
-      return await handleUpdateAdminRecord(request, adminPassword);
+      return await handleUpdateRecord(request, adminPassword);
     }
 
     if (request.method === "DELETE") {
-      return await handleDeleteAdminRecord(request, adminPassword);
+      return await handleDeleteRecord(request, adminPassword);
     }
 
     return jsonResponse({ ok: false, error: "Method not allowed" }, 405);
   } catch (error) {
-    console.error("[admin-registrations API error]", error);
+    console.error("[staff-portal API error]", error);
     const statusCode = Number(error?.statusCode) || 500;
     return jsonResponse(
       {

@@ -55,8 +55,6 @@ export function normalizeSportName(raw) {
 export function normalizeGender(raw) {
   const cleaned = cleanText(raw, 40);
   if (GENDERS.includes(cleaned)) return cleaned;
-  // Graceful mapping for legacy rows if reading an old Google Form sheet
-  if (cleaned === "ไม่ต้องระบุ" || cleaned === "อื่นๆ") return "เพศทางเลือก";
   return cleaned || "ไม่ระบุ";
 }
 
@@ -103,7 +101,7 @@ export function validateRegistrationPayload(payload) {
 
   const gender = cleanText(payload.gender, 40);
   if (!GENDERS.includes(gender)) {
-    errors.gender = "กรุณาเลือกเพศให้ถูกต้อง (ชาย / หญิง / เพศทางเลือก)";
+    errors.gender = "กรุณาเลือกเพศให้ถูกต้อง (ชาย / หญิง)";
   }
 
   const phoneDigits = normalizePhoneDigits(payload.phone);
@@ -157,6 +155,9 @@ export function formatBangkokTimestamp(date = new Date()) {
 
 export function buildDashboardSummary(registrations) {
   const sportCounts = Object.fromEntries(SPORT_NAMES.map((name) => [name, 0]));
+  const sportGenderCounts = Object.fromEntries(
+    SPORT_NAMES.map((name) => [name, Object.fromEntries(GENDERS.map((g) => [g, 0]))]),
+  );
   const genderCounts = Object.fromEntries(GENDERS.map((g) => [g, 0]));
   const departmentMap = new Map();
 
@@ -167,6 +168,9 @@ export function buildDashboardSummary(registrations) {
       if (sport in sportCounts) {
         sportCounts[sport] += 1;
         totalSportEntries += 1;
+        if (reg.gender && reg.gender in sportGenderCounts[sport]) {
+          sportGenderCounts[sport][reg.gender] += 1;
+        }
       }
     }
     if (reg.gender in genderCounts) {
@@ -201,6 +205,7 @@ export function buildDashboardSummary(registrations) {
     topSport,
     topSportCount,
     sportCounts,
+    sportGenderCounts,
     genderCounts,
     topDepartments,
   };

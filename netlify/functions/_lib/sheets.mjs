@@ -1,6 +1,13 @@
 import crypto from "node:crypto";
 import { SHEET_HEADERS } from "./constants.mjs";
 import {
+  cloneDefaultQuotas,
+  normalizeQuotasMap,
+  parseQuotaSheetRows,
+  QUOTA_SHEET_TAB,
+  serializeQuotasToSheetRows,
+} from "./quotas.mjs";
+import {
   cleanText,
   maskPhone,
   normalizeGender,
@@ -137,7 +144,8 @@ async function resolveSheetMeta(config, token) {
 
   const matched = config.sheetTab
     ? sheets.find((s) => s?.properties?.title === config.sheetTab)
-    : sheets[0];
+    : sheets.find((s) => s?.properties?.title && s.properties.title !== QUOTA_SHEET_TAB) ||
+      sheets[0];
 
   if (!matched?.properties?.title) {
     throw new Error(`Worksheet "${config.sheetTab}" not found`);
@@ -499,4 +507,100 @@ export async function deleteRegistrationFromSheet(config, {
   }
 
   return { deletedRowNumber: rowNumber };
+}
+
+/**
+ * Fetch sport quotas from dedicated `SportQuotas` worksheet tab inside the same spreadsheet.
+ * Falls back gracefully to DEFAULT_SPORT_QUOTAS if the tab has not been created yet.
+ */
+export async function fetchQuotasFromSheet(config) {
+  const token = await getAccessToken(config);
+  const range = encodeURIComponent(`${quoteTabName(QUOTA_SHEET_TAB)}!A1:H20`);
+  const url = `${SHEETS_API_BASE}/${encodeURIComponent(config.sheetId)}/values/${range}?majorDimension=ROWS`;
+
+  const resp = await fetch(url, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  if (resp.status === 400 || resp.status === 404) {
+    // Tab does not exist yet — use default quotas without mutating the sheet on read
+    return cloneDefaultQuotas();
+  }
+
+  if (!resp.ok) {
+    const errText = await resp.text();
+    throw new Error(`Failed to read SportQuotas (${resp.status}): ${errText.slice(0, 300)}`);
+  }
+
+  const data = await resp.json();
+  return parseQuotaSheetRows(data.values || []);
+}
+
+async function ensureQuotaSheetExists(config, token) {
+  const metaUrl = `${SHEETS_API_BASE}/${encodeURIComponent(config.sheetId)}?fields=sheets.properties(sheetId,title)`;
+  const metaResp = await fetch(metaUrl, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!metaResp.ok) {
+    const errText = await metaResp.text();
+    throw new Error(`Failed to inspect spreadsheet tabs (${metaResp.status}): ${errText.slice(0, 300)}`);
+  }
+
+  const meta = await metaResp.json();
+  const exists = (meta?.sheets || []).some((s) => s?.properties?.title === QUOTA_SHEET_TAB);
+  if (exists) return;
+
+  const createUrl = `${SHEETS_API_BASE}/${encodeURIComponent(config.sheetId)}:batchUpdate`;
+  const createResp = await fetch(createUrl, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      requests: [
+        {
+          addSheet: {
+            properties: {
+              title: QUOTA_SHEET_TAB,
+            },
+          },
+        },
+      ],
+    }),
+  });
+
+  if (!createResp.ok) {
+    const errText = await createResp.text();
+    // Ignore already-exists race condition if two requests created it simultaneously
+    if (!errText.includes("already exists")) {
+      throw new Error(`Failed to create SportQuotas tab (${createResp.status}): ${errText.slice(0, 300)}`);
+    }
+  }
+}
+
+export async function saveQuotasToSheet(config, quotasMap) {
+  const normalized = normalizeQuotasMap(quotasMap);
+  const token = await getAccessToken(config);
+  await ensureQuotaSheetExists(config, token);
+
+  const rows = serializeQuotasToSheetRows(normalized);
+  const range = encodeURIComponent(`${quoteTabName(QUOTA_SHEET_TAB)}!A1:H${rows.length}`);
+  const writeUrl = `${SHEETS_API_BASE}/${encodeURIComponent(config.sheetId)}/values/${range}?valueInputOption=RAW`;
+
+  const resp = await fetch(writeUrl, {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ values: rows }),
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text();
+    throw new Error(`Failed to write SportQuotas (${resp.status}): ${errText.slice(0, 300)}`);
+  }
+
+  return normalized;
 }

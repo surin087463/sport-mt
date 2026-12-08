@@ -2,8 +2,9 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import adminRegistrationsHandler from "../netlify/functions/admin-registrations.mjs";
+import portalHandler from "../netlify/functions/portal-a1376fe06d02.mjs";
 import registrationsHandler from "../netlify/functions/registrations.mjs";
+import { PORTAL_API_SLUG, PORTAL_PAGE_SLUG } from "../netlify/functions/_lib/constants.mjs";
 import { getGoogleConfig } from "../netlify/functions/_lib/sheets.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -75,7 +76,9 @@ function serveStatic(req, res) {
   const reqUrl = new URL(req.url, `http://localhost:${PORT}`);
   let relPath = decodeURIComponent(reqUrl.pathname);
   if (relPath === "/") relPath = "/index.html";
-  if (relPath === "/admin" || relPath === "/admin/") relPath = "/admin.html";
+  if (relPath === `/${PORTAL_PAGE_SLUG}` || relPath === `/${PORTAL_PAGE_SLUG}/`) {
+    relPath = `/${PORTAL_PAGE_SLUG}.html`;
+  }
 
   const fullPath = path.resolve(PUBLIC_DIR, `.${relPath}`);
   if (!fullPath.startsWith(PUBLIC_DIR) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
@@ -85,7 +88,13 @@ function serveStatic(req, res) {
   }
 
   const ext = path.extname(fullPath).toLowerCase();
-  res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" });
+  const headers = { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" };
+  if (relPath.startsWith(`/${PORTAL_PAGE_SLUG}`) || relPath.startsWith(`/${PORTAL_API_SLUG}`)) {
+    headers["X-Robots-Tag"] = "noindex, nofollow";
+    headers["Cache-Control"] = "no-store";
+    headers["Referrer-Policy"] = "no-referrer";
+  }
+  res.writeHead(200, headers);
   fs.createReadStream(fullPath).pipe(res);
 }
 
@@ -94,10 +103,10 @@ export function createDevServer({ loadEnv = false } = {}) {
   return http.createServer(async (req, res) => {
     try {
       if (
-        req.url.startsWith("/api/admin-registrations") ||
-        req.url.startsWith("/.netlify/functions/admin-registrations")
+        req.url.startsWith(`/api/${PORTAL_API_SLUG}`) ||
+        req.url.startsWith(`/.netlify/functions/${PORTAL_API_SLUG}`)
       ) {
-        await handleApi(req, res, adminRegistrationsHandler);
+        await handleApi(req, res, portalHandler);
         return;
       }
       if (
