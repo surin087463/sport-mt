@@ -2110,6 +2110,137 @@ fieldset {
   background: #b91c1c;
 }
 
+.export-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.btn-export {
+  font-family: var(--font-body);
+  font-weight: 600;
+  border-width: 1.5px;
+}
+
+.btn-export-pdf {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.btn-export-pdf:hover {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+.btn-export-xlsx {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #15803d;
+}
+
+.btn-export-xlsx:hover {
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #ffffff;
+}
+
+.btn-export-csv {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+
+.btn-export-csv:hover {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+/* Crisp A4 Landscape Print / Save-as-PDF Report */
+.print-report {
+  display: none;
+}
+
+@page {
+  size: A4 landscape;
+  margin: 12mm;
+}
+
+@media print {
+  .bg-motion,
+  .topbar,
+  .admin-main,
+  .modal-backdrop,
+  .toast {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  .print-report {
+    display: block !important;
+    font-family: "Prompt", system-ui, sans-serif;
+  }
+
+  .pr-header {
+    border-bottom: 2px solid #c81e3a;
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+  }
+
+  .pr-header h1 {
+    margin: 0 0 4px;
+    font-size: 16pt;
+    color: #9f142c;
+  }
+
+  .pr-meta {
+    margin: 0;
+    font-size: 9.5pt;
+    color: #4b5563;
+  }
+
+  .pr-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9.5pt;
+  }
+
+  .pr-table thead {
+    display: table-header-group;
+  }
+
+  .pr-table tr {
+    page-break-inside: avoid;
+  }
+
+  .pr-table th,
+  .pr-table td {
+    border: 1px solid #d1d5db;
+    padding: 5px 7px;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .pr-table th {
+    background: #fef2f2 !important;
+    color: #7f1d1d !important;
+    font-weight: 600;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .pr-nowrap {
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 680px) {
   .admin-sport-checks {
     grid-template-columns: 1fr;

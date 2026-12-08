@@ -78,13 +78,11 @@ const state = {
 const el = {
   demoBanner: document.getElementById("demo-banner"),
   navCountBadge: document.getElementById("nav-count-badge"),
-  tabCountBadge: document.getElementById("tab-count-badge"),
   heroAthletes: document.getElementById("hero-athletes"),
   heroEntries: document.getElementById("hero-entries"),
   heroDepts: document.getElementById("hero-depts"),
 
-  tabRegister: document.getElementById("tab-register"),
-  tabDashboard: document.getElementById("tab-dashboard"),
+  workspace: document.getElementById("workspace"),
   panelRegister: document.getElementById("panel-register"),
   panelDashboard: document.getElementById("panel-dashboard"),
 
@@ -153,19 +151,13 @@ function init() {
 }
 
 function bindEvents() {
-  // Navigation & Tab switching
+  // Navigation switching (topbar pills & hero buttons)
   document.querySelectorAll("[data-nav]").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       const target = btn.getAttribute("data-nav");
       if (target === "home") return;
       e.preventDefault();
       switchTab(target, { scrollIntoView: true });
-    });
-  });
-
-  document.querySelectorAll("[data-tab]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      switchTab(btn.getAttribute("data-tab"), { scrollIntoView: false });
     });
   });
 
@@ -263,12 +255,7 @@ function switchTab(tabName, { scrollIntoView = false } = {}) {
   state.activeTab = tabName === "dashboard" ? "dashboard" : "register";
 
   const isRegister = state.activeTab === "register";
-  el.tabRegister.classList.toggle("is-active", isRegister);
-  el.tabRegister.setAttribute("aria-selected", String(isRegister));
   el.panelRegister.classList.toggle("is-active", isRegister);
-
-  el.tabDashboard.classList.toggle("is-active", !isRegister);
-  el.tabDashboard.setAttribute("aria-selected", String(!isRegister));
   el.panelDashboard.classList.toggle("is-active", !isRegister);
 
   document.querySelectorAll(".topbar-nav .nav-pill").forEach((pill) => {
@@ -285,7 +272,7 @@ function switchTab(tabName, { scrollIntoView = false } = {}) {
   }
 
   if (scrollIntoView) {
-    const targetPanel = isRegister ? el.tabRegister : el.tabDashboard;
+    const targetPanel = isRegister ? el.panelRegister : el.panelDashboard;
     targetPanel.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 }
@@ -701,7 +688,6 @@ function renderAllDashboardViews() {
 
   // Counters across nav, hero, and KPIs
   el.navCountBadge.textContent = String(s.totalAthletes);
-  el.tabCountBadge.textContent = String(s.totalAthletes);
   el.heroAthletes.textContent = String(s.totalAthletes);
   el.heroEntries.textContent = String(s.totalSportEntries);
   el.heroDepts.textContent = String(s.totalDepartments);

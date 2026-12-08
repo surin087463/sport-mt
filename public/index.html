@@ -193,44 +193,11 @@
         </div>
       </section>
 
-      <!-- Main Section Switcher Tabs -->
-      <section class="workspace-section">
+      <!-- Main Content Panels (controlled by top navigation & hero buttons) -->
+      <section class="workspace-section" id="workspace">
         <div class="container">
-          <div class="view-tabs" role="tablist" aria-label="สลับหน้าฟอร์มและแดชบอร์ด">
-            <button
-              type="button"
-              role="tab"
-              id="tab-register"
-              class="view-tab is-active"
-              aria-selected="true"
-              aria-controls="panel-register"
-              data-tab="register"
-            >
-              <span aria-hidden="true">🏅</span>
-              <span>สมัครแข่ง</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              id="tab-dashboard"
-              class="view-tab"
-              aria-selected="false"
-              aria-controls="panel-dashboard"
-              data-tab="dashboard"
-            >
-              <span aria-hidden="true">📈</span>
-              <span>รายการที่สมัคร &amp; Dashboard (Realtime)</span>
-              <span class="tab-pill-count" id="tab-count-badge">0</span>
-            </button>
-          </div>
-
-          <!-- TAB 1: Registration Form -->
-          <div
-            id="panel-register"
-            role="tabpanel"
-            aria-labelledby="tab-register"
-            class="tab-panel is-active"
-          >
+          <!-- VIEW 1: Registration Form -->
+          <div id="panel-register" class="tab-panel is-active">
             <div class="card form-card">
               <div class="section-head">
                 <div>
@@ -402,13 +369,8 @@
             </div>
           </div>
 
-          <!-- TAB 2: Realtime Dashboard -->
-          <div
-            id="panel-dashboard"
-            role="tabpanel"
-            aria-labelledby="tab-dashboard"
-            class="tab-panel"
-          >
+          <!-- VIEW 2: Realtime Dashboard -->
+          <div id="panel-dashboard" class="tab-panel">
             <!-- Realtime Status Bar -->
             <div class="dashboard-toolbar card">
               <div class="live-indicator">

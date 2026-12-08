@@ -15,6 +15,10 @@
     />
 
     <link rel="stylesheet" href="/styles.css" />
+    <script
+      src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"
+      defer
+    ></script>
     <script type="module" src="/admin.js"></script>
   </head>
   <body>
@@ -120,9 +124,17 @@
               <button type="button" class="btn btn-outline btn-sm" id="admin-refresh-btn">
                 🔄 รีเฟรช
               </button>
-              <button type="button" class="btn btn-secondary btn-sm" id="export-csv-btn">
-                📥 ดาวน์โหลด Excel (.csv)
-              </button>
+              <div class="export-group" role="group" aria-label="ส่งออกข้อมูล">
+                <button type="button" class="btn btn-export btn-export-pdf btn-sm" id="export-pdf-btn">
+                  📄 PDF
+                </button>
+                <button type="button" class="btn btn-export btn-export-xlsx btn-sm" id="export-xlsx-btn">
+                  📗 .xlsx
+                </button>
+                <button type="button" class="btn btn-export btn-export-csv btn-sm" id="export-csv-btn">
+                  📊 .csv
+                </button>
+              </div>
             </div>
           </div>
 
@@ -359,6 +371,9 @@
         </div>
       </div>
     </div>
+
+    <!-- Dedicated Crisp A4 Landscape Print/PDF Report Container -->
+    <section class="print-report" id="print-report" aria-hidden="true"></section>
 
     <div class="toast hidden" id="admin-toast" role="status" aria-live="polite"></div>
   </body>
