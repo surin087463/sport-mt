@@ -24,7 +24,8 @@ const MIME_TYPES = {
   ".ico": "image/x-icon",
 };
 
-function loadDotEnv() {
+export function loadDotEnv() {
+  if (process.env.SKIP_DOTENV === "1") return;
   const envPath = path.join(ROOT_DIR, ".env");
   if (!fs.existsSync(envPath)) return;
   if (typeof process.loadEnvFile === "function") {
@@ -50,8 +51,6 @@ function loadDotEnv() {
     }
   }
 }
-
-loadDotEnv();
 
 async function handleApi(req, res) {
   const chunks = [];
@@ -88,7 +87,8 @@ function serveStatic(req, res) {
   fs.createReadStream(fullPath).pipe(res);
 }
 
-export function createDevServer() {
+export function createDevServer({ loadEnv = false } = {}) {
+  if (loadEnv) loadDotEnv();
   return http.createServer(async (req, res) => {
     try {
       if (
@@ -108,7 +108,7 @@ export function createDevServer() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const server = createDevServer();
+  const server = createDevServer({ loadEnv: true });
   server.listen(PORT, "127.0.0.1", () => {
     const mode = getGoogleConfig().configured
       ? "LIVE (Google Sheets)"
