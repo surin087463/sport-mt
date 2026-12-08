@@ -95,6 +95,10 @@ const el = {
   website: document.getElementById("website"),
   sportsSelector: document.getElementById("sports-selector"),
   selectedSummary: document.getElementById("selected-sports-summary"),
+  submitSportsSummary: document.getElementById("submit-sports-summary"),
+  scrollToInfoBtn: document.getElementById("scroll-to-info-btn"),
+  chosenSportsBanner: document.getElementById("chosen-sports-banner"),
+  stepInfo: document.getElementById("step-info"),
   formGlobalError: document.getElementById("form-global-error"),
   submitBtn: document.getElementById("submit-btn"),
 
@@ -183,6 +187,14 @@ function bindEvents() {
   el.form.querySelectorAll('input[name="gender"]').forEach((radio) => {
     radio.addEventListener("change", () => clearFieldError("gender"));
   });
+
+  // Quick jump from Step 1 (sports) -> Step 2 (athlete details)
+  if (el.scrollToInfoBtn) {
+    el.scrollToInfoBtn.addEventListener("click", () => {
+      el.stepInfo.scrollIntoView({ behavior: "smooth", block: "start" });
+      setTimeout(() => el.fullName.focus(), 350);
+    });
+  }
 
   // Form submission
   el.form.addEventListener("submit", handleFormSubmit);
@@ -356,6 +368,15 @@ function updateSelectedSportsSummary() {
   const selected = getSelectedSports();
   if (selected.length === 0) {
     el.selectedSummary.textContent = "ยังไม่ได้เลือกชนิดกีฬา (เลือกอย่างน้อย 1 รายการ)";
+    if (el.submitSportsSummary) {
+      el.submitSportsSummary.textContent = "กรุณาเลือกกีฬาด้านบนอย่างน้อย 1 ชนิดและกรอกข้อมูลให้ครบ";
+    }
+    if (el.scrollToInfoBtn) el.scrollToInfoBtn.classList.add("hidden");
+    if (el.chosenSportsBanner) {
+      el.chosenSportsBanner.classList.remove("is-ready");
+      el.chosenSportsBanner.textContent =
+        "👆 เลือกชนิดกีฬาด้านบนอย่างน้อย 1 รายการ แล้วกรอกข้อมูลของคุณด้านล่างได้เลยครับ";
+    }
     return;
   }
 
@@ -364,6 +385,33 @@ function updateSelectedSportsSummary() {
   const strong = document.createElement("strong");
   strong.textContent = `เลือกแล้ว ${selected.length} กีฬา: `;
   el.selectedSummary.append(strong, document.createTextNode(shortNames.join(" • ")));
+
+  if (el.submitSportsSummary) {
+    el.submitSportsSummary.textContent = "";
+    const s2 = document.createElement("strong");
+    s2.textContent = `พร้อมลงแข่ง ${selected.length} กีฬา: `;
+    el.submitSportsSummary.append(s2, document.createTextNode(shortNames.join(" • ")));
+  }
+
+  if (el.scrollToInfoBtn) el.scrollToInfoBtn.classList.remove("hidden");
+
+  if (el.chosenSportsBanner) {
+    el.chosenSportsBanner.classList.add("is-ready");
+    el.chosenSportsBanner.textContent = "";
+    const label = document.createElement("strong");
+    label.textContent = `กีฬาที่คุณเลือก (${selected.length} รายการ): `;
+    el.chosenSportsBanner.appendChild(label);
+    const wrap = document.createElement("span");
+    wrap.className = "sport-badges";
+    for (const spName of selected) {
+      const info = SPORT_BY_NAME.get(spName);
+      const pill = document.createElement("span");
+      pill.className = `sport-badge ${info ? info.badgeClass : "sport-badge-3"}`;
+      pill.textContent = info ? info.shortName : spName;
+      wrap.appendChild(pill);
+    }
+    el.chosenSportsBanner.appendChild(wrap);
+  }
 }
 
 function setFieldError(fieldName, message) {
@@ -380,13 +428,16 @@ function clearFieldError(fieldName) {
 
 function validateClientForm() {
   const errors = {};
+  const sports = getSelectedSports();
   const fullName = el.fullName.value.trim();
   const department = el.department.value.trim();
   const genderEl = el.form.querySelector('input[name="gender"]:checked');
   const gender = genderEl ? genderEl.value : "";
   const phoneDigits = el.phone.value.replace(/[^\d]/g, "");
-  const sports = getSelectedSports();
 
+  if (sports.length === 0) {
+    errors.sports = "กรุณาเลือกชนิดกีฬาที่ต้องการสมัครอย่างน้อย 1 รายการก่อนครับ";
+  }
   if (fullName.length < 2) {
     errors.fullName = "กรุณากรอกชื่อ - สกุล (อย่างน้อย 2 ตัวอักษร)";
   }
@@ -399,11 +450,8 @@ function validateClientForm() {
   if (!/^0\d{8,9}$/.test(phoneDigits)) {
     errors.phone = "กรุณากรอกเบอร์โทรศัพท์ที่ถูกต้อง (9–10 หลัก ขึ้นต้นด้วย 0)";
   }
-  if (sports.length === 0) {
-    errors.sports = "กรุณาเลือกชนิดกีฬาที่ต้องการสมัครอย่างน้อย 1 รายการ";
-  }
 
-  ["fullName", "department", "gender", "phone", "sports"].forEach((key) => {
+  ["sports", "fullName", "department", "gender", "phone"].forEach((key) => {
     setFieldError(key, errors[key] || "");
   });
 

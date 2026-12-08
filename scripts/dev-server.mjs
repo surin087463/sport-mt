@@ -2,6 +2,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import adminRegistrationsHandler from "../netlify/functions/admin-registrations.mjs";
 import registrationsHandler from "../netlify/functions/registrations.mjs";
 import { getGoogleConfig } from "../netlify/functions/_lib/sheets.mjs";
 
@@ -52,7 +53,7 @@ export function loadDotEnv() {
   }
 }
 
-async function handleApi(req, res) {
+async function handleApi(req, res, fnHandler) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
   const body = chunks.length > 0 ? Buffer.concat(chunks) : undefined;
@@ -64,7 +65,7 @@ async function handleApi(req, res) {
     body: req.method === "GET" || req.method === "HEAD" ? undefined : body,
   });
 
-  const webResponse = await registrationsHandler(webRequest);
+  const webResponse = await fnHandler(webRequest);
   res.writeHead(webResponse.status, Object.fromEntries(webResponse.headers.entries()));
   const respBuf = Buffer.from(await webResponse.arrayBuffer());
   res.end(respBuf);
@@ -74,6 +75,7 @@ function serveStatic(req, res) {
   const reqUrl = new URL(req.url, `http://localhost:${PORT}`);
   let relPath = decodeURIComponent(reqUrl.pathname);
   if (relPath === "/") relPath = "/index.html";
+  if (relPath === "/admin" || relPath === "/admin/") relPath = "/admin.html";
 
   const fullPath = path.resolve(PUBLIC_DIR, `.${relPath}`);
   if (!fullPath.startsWith(PUBLIC_DIR) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
@@ -92,10 +94,17 @@ export function createDevServer({ loadEnv = false } = {}) {
   return http.createServer(async (req, res) => {
     try {
       if (
+        req.url.startsWith("/api/admin-registrations") ||
+        req.url.startsWith("/.netlify/functions/admin-registrations")
+      ) {
+        await handleApi(req, res, adminRegistrationsHandler);
+        return;
+      }
+      if (
         req.url.startsWith("/api/registrations") ||
         req.url.startsWith("/.netlify/functions/registrations")
       ) {
-        await handleApi(req, res);
+        await handleApi(req, res, registrationsHandler);
         return;
       }
       serveStatic(req, res);

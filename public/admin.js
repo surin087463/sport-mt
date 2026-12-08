@@ -1,0 +1,445 @@
+const ADMIN_API_URL = "/api/admin-registrations";
+const TOKEN_STORAGE_KEY = "moonfire_admin_token";
+
+const SPORTS = [
+  {
+    name: "กระชากสายฟ้า พันธนาการมนต์ตรา (ชักเย่อ)",
+    shortName: "ชักเย่อ",
+    badgeClass: "sport-badge-1",
+  },
+  {
+    name: "กลืนกินคำสาป ปราบพ่อมดมืด (กินวิบาก)",
+    shortName: "กินวิบาก",
+    badgeClass: "sport-badge-2",
+  },
+  {
+    name: "มนต์ตราขัดขา (วิ่งสามขา)",
+    shortName: "วิ่งสามขา",
+    badgeClass: "sport-badge-3",
+  },
+  {
+    name: "มนต์ตราเอวเด้ง (มะเขือตีกอล์ฟ)",
+    shortName: "มะเขือตีกอล์ฟ",
+    badgeClass: "sport-badge-4",
+  },
+];
+
+const SPORT_BY_NAME = new Map(SPORTS.map((s) => [s.name, s]));
+
+const state = {
+  token: sessionStorage.getItem(TOKEN_STORAGE_KEY) || "",
+  registrations: [],
+  summary: {
+    totalAthletes: 0,
+    totalSportEntries: 0,
+    totalDepartments: 0,
+    topSport: null,
+    topSportCount: 0,
+    sportCounts: {},
+  },
+  filterSport: "",
+  filterGender: "",
+  searchQuery: "",
+};
+
+const el = {
+  loginView: document.getElementById("admin-login-view"),
+  dashboardView: document.getElementById("admin-dashboard-view"),
+  loginForm: document.getElementById("admin-login-form"),
+  passwordInput: document.getElementById("admin-password"),
+  togglePassBtn: document.getElementById("toggle-pass-btn"),
+  loginBtn: document.getElementById("login-btn"),
+  loginError: document.getElementById("login-error"),
+  logoutBtn: document.getElementById("logout-btn"),
+
+  demoBanner: document.getElementById("admin-demo-banner"),
+  statusText: document.getElementById("admin-status-text"),
+  updated: document.getElementById("admin-updated"),
+  refreshBtn: document.getElementById("admin-refresh-btn"),
+  exportBtn: document.getElementById("export-csv-btn"),
+
+  kpiAthletes: document.getElementById("admin-kpi-athletes"),
+  kpiEntries: document.getElementById("admin-kpi-entries"),
+  kpiTopSport: document.getElementById("admin-kpi-top-sport"),
+  kpiTopCount: document.getElementById("admin-kpi-top-count"),
+  kpiDepts: document.getElementById("admin-kpi-depts"),
+
+  filteredCount: document.getElementById("admin-filtered-count"),
+  totalCount: document.getElementById("admin-total-count"),
+  searchInput: document.getElementById("admin-search"),
+  genderFilter: document.getElementById("admin-gender-filter"),
+  sportChips: document.getElementById("admin-sport-chips"),
+  tbody: document.getElementById("admin-tbody"),
+  toast: document.getElementById("admin-toast"),
+};
+
+function init() {
+  bindEvents();
+  if (state.token) {
+    loadAdminData({ silentUnauthorized: true });
+  } else {
+    showLoginView();
+  }
+}
+
+function bindEvents() {
+  el.togglePassBtn.addEventListener("click", () => {
+    const isPass = el.passwordInput.type === "password";
+    el.passwordInput.type = isPass ? "text" : "password";
+    el.togglePassBtn.textContent = isPass ? "🙈" : "👁️";
+  });
+
+  el.loginForm.addEventListener("submit", handleLogin);
+  el.logoutBtn.addEventListener("click", handleLogout);
+  el.refreshBtn.addEventListener("click", () => loadAdminData({ showToastOnDone: true }));
+  el.exportBtn.addEventListener("click", exportFilteredCsv);
+
+  el.searchInput.addEventListener("input", () => {
+    state.searchQuery = el.searchInput.value.trim().toLowerCase();
+    renderTable();
+  });
+
+  el.genderFilter.addEventListener("change", () => {
+    state.filterGender = el.genderFilter.value;
+    renderTable();
+  });
+}
+
+function showLoginView(errorMessage = "") {
+  el.loginView.classList.remove("hidden");
+  el.dashboardView.classList.add("hidden");
+  el.logoutBtn.classList.add("hidden");
+  if (errorMessage) {
+    el.loginError.textContent = errorMessage;
+    el.loginError.classList.remove("hidden");
+  } else {
+    el.loginError.classList.add("hidden");
+  }
+  el.passwordInput.focus();
+}
+
+function showDashboardView() {
+  el.loginView.classList.add("hidden");
+  el.dashboardView.classList.remove("hidden");
+  el.logoutBtn.classList.remove("hidden");
+}
+
+async function handleLogin(e) {
+  e.preventDefault();
+  el.loginError.classList.add("hidden");
+
+  const password = el.passwordInput.value.trim();
+  if (!password) {
+    el.loginError.textContent = "กรุณากรอกรหัสผ่านผู้ดูแลระบบ";
+    el.loginError.classList.remove("hidden");
+    return;
+  }
+
+  el.loginBtn.disabled = true;
+  el.loginBtn.textContent = "กำลังตรวจสอบสิทธิ์...";
+
+  try {
+    const resp = await fetch(ADMIN_API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+    const data = await resp.json().catch(() => ({}));
+
+    if (!resp.ok || !data.ok || !data.token) {
+      el.loginError.textContent = data.error || "ไม่สามารถเข้าสู่ระบบได้";
+      el.loginError.classList.remove("hidden");
+      return;
+    }
+
+    state.token = data.token;
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+    el.passwordInput.value = "";
+    await loadAdminData();
+  } catch {
+    el.loginError.textContent = "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง";
+    el.loginError.classList.remove("hidden");
+  } finally {
+    el.loginBtn.disabled = false;
+    el.loginBtn.textContent = "เข้าสู่ระบบผู้ดูแล 🔐";
+  }
+}
+
+function handleLogout() {
+  state.token = "";
+  state.registrations = [];
+  sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  showLoginView();
+  showToast("ออกจากระบบผู้ดูแลเรียบร้อยแล้ว");
+}
+
+async function loadAdminData({ silentUnauthorized = false, showToastOnDone = false } = {}) {
+  el.refreshBtn.disabled = true;
+  try {
+    const resp = await fetch(ADMIN_API_URL, {
+      headers: { Authorization: `Bearer ${state.token}` },
+      cache: "no-store",
+    });
+
+    if (resp.status === 401) {
+      state.token = "";
+      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+      showLoginView(silentUnauthorized ? "" : "เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง");
+      return;
+    }
+
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) {
+      showLoginView(data.error || "ไม่สามารถโหลดข้อมูลผู้ดูแลระบบได้");
+      return;
+    }
+
+    state.registrations = Array.isArray(data.registrations) ? data.registrations : [];
+    state.summary = data.summary || state.summary;
+
+    el.demoBanner.classList.toggle("hidden", Boolean(data.configured));
+    el.statusText.textContent = data.configured
+      ? "เชื่อมต่อ Google Sheet จริง (โหมดผู้ดูแล — แสดงเบอร์โทรเต็ม)"
+      : "โหมดตัวอย่าง (Demo Admin — แสดงเบอร์โทรเต็ม)";
+    el.updated.textContent = data.updatedAt || "-";
+
+    showDashboardView();
+    renderSummary();
+    renderSportChips();
+    renderTable();
+
+    if (showToastOnDone) showToast("รีเฟรชข้อมูลล่าสุดเรียบร้อยแล้ว ✨");
+  } catch {
+    showToast("เกิดข้อผิดพลาดในการโหลดข้อมูล");
+  } finally {
+    el.refreshBtn.disabled = false;
+  }
+}
+
+function renderSummary() {
+  const s = state.summary;
+  el.kpiAthletes.textContent = String(s.totalAthletes || 0);
+  el.kpiEntries.textContent = String(s.totalSportEntries || 0);
+  el.kpiDepts.textContent = String(s.totalDepartments || 0);
+
+  if (s.topSport) {
+    const info = SPORT_BY_NAME.get(s.topSport);
+    el.kpiTopSport.textContent = info ? info.shortName : s.topSport;
+    el.kpiTopCount.textContent = `${s.topSportCount} คน`;
+  } else {
+    el.kpiTopSport.textContent = "-";
+    el.kpiTopCount.textContent = "ยังไม่มีผู้สมัคร";
+  }
+}
+
+function renderSportChips() {
+  el.sportChips.textContent = "";
+  const counts = state.summary.sportCounts || {};
+  const chips = [
+    { label: "ทั้งหมด", value: "", count: state.registrations.length },
+    ...SPORTS.map((sp) => ({
+      label: sp.shortName,
+      value: sp.name,
+      count: counts[sp.name] || 0,
+    })),
+  ];
+
+  for (const chip of chips) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `filter-chip${state.filterSport === chip.value ? " is-active" : ""}`;
+    btn.append(document.createTextNode(`${chip.label} `));
+    const countSpan = document.createElement("span");
+    countSpan.className = "filter-chip-count";
+    countSpan.textContent = `(${chip.count})`;
+    btn.appendChild(countSpan);
+
+    btn.addEventListener("click", () => {
+      state.filterSport = chip.value;
+      renderSportChips();
+      renderTable();
+    });
+    el.sportChips.appendChild(btn);
+  }
+}
+
+function getFilteredRegistrations() {
+  const q = state.searchQuery;
+  return state.registrations.filter((reg) => {
+    if (state.filterSport && !(reg.sports || []).includes(state.filterSport)) return false;
+    if (state.filterGender && reg.gender !== state.filterGender) return false;
+    if (q) {
+      const hay = `${reg.fullName} ${reg.department} ${reg.phone} ${reg.phoneDigits} ${(reg.sports || []).join(" ")}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function renderTable() {
+  const filtered = getFilteredRegistrations();
+  el.totalCount.textContent = String(state.registrations.length);
+  el.filteredCount.textContent = String(filtered.length);
+  el.tbody.textContent = "";
+
+  if (filtered.length === 0) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 7;
+    td.className = "empty-cell";
+    td.textContent =
+      state.registrations.length === 0
+        ? "ยังไม่มีข้อมูลผู้สมัครในระบบ"
+        : "ไม่พบข้อมูลที่ตรงกับเงื่อนไขการค้นหา";
+    tr.appendChild(td);
+    el.tbody.appendChild(tr);
+    return;
+  }
+
+  filtered.forEach((reg, idx) => {
+    const tr = document.createElement("tr");
+
+    const tdNum = document.createElement("td");
+    tdNum.dataset.label = "ลำดับ";
+    tdNum.textContent = String(filtered.length - idx);
+
+    const tdName = document.createElement("td");
+    tdName.dataset.label = "ชื่อ - สกุล";
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "athlete-name";
+    nameSpan.textContent = reg.fullName;
+    tdName.appendChild(nameSpan);
+
+    const tdDept = document.createElement("td");
+    tdDept.dataset.label = "แผนก";
+    tdDept.textContent = reg.department;
+
+    const tdGender = document.createElement("td");
+    tdGender.dataset.label = "เพศ";
+    const gSpan = document.createElement("span");
+    gSpan.className = `gender-tag ${
+      reg.gender === "ชาย"
+        ? "gender-male"
+        : reg.gender === "หญิง"
+          ? "gender-female"
+          : "gender-alt"
+    }`;
+    gSpan.textContent = reg.gender;
+    tdGender.appendChild(gSpan);
+
+    // Full unmasked phone with Call & Copy actions
+    const tdPhone = document.createElement("td");
+    tdPhone.dataset.label = "เบอร์โทรเต็ม";
+    const phoneWrap = document.createElement("div");
+    phoneWrap.className = "admin-phone-cell";
+
+    const phoneLink = document.createElement("a");
+    phoneLink.className = "admin-phone-link";
+    phoneLink.href = reg.phoneDigits ? `tel:${reg.phoneDigits}` : "#";
+    phoneLink.textContent = reg.phone || "-";
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "copy-phone-btn";
+    copyBtn.title = "คัดลอกเบอร์โทร";
+    copyBtn.textContent = "📋";
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(reg.phoneDigits || reg.phone || "");
+        showToast(`คัดลอกเบอร์ ${reg.phone} แล้ว`);
+      } catch {
+        showToast("คัดลอกเบอร์ไม่สำเร็จ");
+      }
+    });
+
+    const maskNote = document.createElement("small");
+    maskNote.className = "admin-mask-note";
+    maskNote.textContent = `หน้าสาธารณะ: ${reg.maskedPhone || "-"}`;
+
+    const phoneTop = document.createElement("div");
+    phoneTop.className = "admin-phone-top";
+    phoneTop.append(phoneLink, copyBtn);
+    phoneWrap.append(phoneTop, maskNote);
+    tdPhone.appendChild(phoneWrap);
+
+    const tdSports = document.createElement("td");
+    tdSports.dataset.label = "กีฬาที่สมัคร";
+    const badgesWrap = document.createElement("div");
+    badgesWrap.className = "sport-badges";
+    for (const spName of reg.sports || []) {
+      const info = SPORT_BY_NAME.get(spName);
+      const spBadge = document.createElement("span");
+      spBadge.className = `sport-badge ${info ? info.badgeClass : "sport-badge-3"}`;
+      spBadge.textContent = info ? info.shortName : spName;
+      spBadge.title = spName;
+      badgesWrap.appendChild(spBadge);
+    }
+    tdSports.appendChild(badgesWrap);
+
+    const tdTime = document.createElement("td");
+    tdTime.dataset.label = "เวลาที่สมัคร";
+    tdTime.className = "time-cell";
+    tdTime.textContent = reg.timestamp || "-";
+
+    tr.append(tdNum, tdName, tdDept, tdGender, tdPhone, tdSports, tdTime);
+    el.tbody.appendChild(tr);
+  });
+}
+
+function escapeCsvCell(value) {
+  let text = String(value ?? "").replace(/\r?\n/g, " ");
+  // Prevent Excel Formula Injection
+  if (/^[=+\-@]/.test(text)) text = `'${text}`;
+  if (/[",]/.test(text)) text = `"${text.replace(/"/g, '""')}"`;
+  return text;
+}
+
+function exportFilteredCsv() {
+  const rows = getFilteredRegistrations();
+  if (rows.length === 0) {
+    showToast("ไม่มีข้อมูลสำหรับดาวน์โหลด");
+    return;
+  }
+
+  const header = ["ลำดับ", "เวลาที่สมัคร", "ชื่อ - สกุล", "แผนก", "เพศ", "เบอร์โทร", "กีฬาที่สมัคร", "จำนวนกีฬา"];
+  const lines = [header.map(escapeCsvCell).join(",")];
+
+  rows.forEach((reg, idx) => {
+    const line = [
+      rows.length - idx,
+      reg.timestamp,
+      reg.fullName,
+      reg.department,
+      reg.gender,
+      reg.phone,
+      (reg.sports || []).join(" | "),
+      (reg.sports || []).length,
+    ];
+    lines.push(line.map(escapeCsvCell).join(","));
+  });
+
+  // UTF-8 BOM so Microsoft Excel displays Thai properly
+  const csvBlob = new Blob(["\uFEFF" + lines.join("\r\n")], {
+    type: "text/csv;charset=utf-8",
+  });
+  const url = URL.createObjectURL(csvBlob);
+  const a = document.createElement("a");
+  const dateTag = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `moonfire-athletes-admin-${dateTag}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast(`ดาวน์โหลดรายชื่อ ${rows.length} รายการเรียบร้อย 📥`);
+}
+
+let toastTimer = null;
+function showToast(message) {
+  el.toast.textContent = message;
+  el.toast.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.toast.classList.add("hidden"), 2600);
+}
+
+document.addEventListener("DOMContentLoaded", init);

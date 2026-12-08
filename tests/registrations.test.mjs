@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import test from "node:test";
+import {
+  createAdminToken,
+  verifyAdminPassword,
+  verifyAdminToken,
+} from "../netlify/functions/_lib/admin-auth.mjs";
 import { GENDERS, SPORT_NAMES } from "../netlify/functions/_lib/constants.mjs";
 import {
   createServiceAccountJwt,
+  mapSheetRowsToAdminRecords,
   mapSheetRowsToPublicRecords,
   normalizePrivateKey,
 } from "../netlify/functions/_lib/sheets.mjs";
@@ -211,5 +217,82 @@ test("End-to-end HTTP server serves assets and API masks phone numbers on GET an
     assert.equal(data2.registrations[0].gender, "เพศทางเลือก");
   } finally {
     await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("Admin auth tokens and /api/admin-registrations protect unmasked phone numbers", async () => {
+  const secret = "TestAdminPass!2026";
+  assert.equal(verifyAdminPassword(secret, secret), true);
+  assert.equal(verifyAdminPassword("wrong", secret), false);
+
+  const validTok = createAdminToken(secret, 3600, 1700000000);
+  assert.equal(verifyAdminToken(validTok, secret, 1700000100), true);
+  assert.equal(verifyAdminToken(validTok, "rotated-password", 1700000100), false);
+  assert.equal(verifyAdminToken(validTok, secret, 1700004000), false); // expired
+  assert.equal(verifyAdminToken(`${validTok}tampered`, secret, 1700000100), false);
+
+  // Admin sheet mapper returns both full phone and maskedPhone
+  const adminRows = mapSheetRowsToAdminRecords([
+    ["เวลาที่สมัคร", "ชื่อ - สกุล", "แผนก", "เพศ", "เบอร์โทร", "กีฬาที่สมัคร"],
+    ["2026-12-08 10:00:00", "น.ส.แอดมิน ทดสอบ", "ไอที", "หญิง", "0812345678", SPORT_NAMES[0]],
+  ]);
+  assert.equal(adminRows.length, 1);
+  assert.equal(adminRows[0].phone, "081-234-5678");
+  assert.equal(adminRows[0].phoneDigits, "0812345678");
+  assert.equal(adminRows[0].maskedPhone, "08x-xxx-5678");
+
+  const prevAdminPass = process.env.ADMIN_PASSWORD;
+  process.env.ADMIN_PASSWORD = secret;
+  const server = createDevServer({ loadEnv: false });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    // 1. /admin page serves HTML
+    const pageResp = await fetch(`${base}/admin`);
+    assert.equal(pageResp.status, 200);
+
+    // 2. Unauthenticated GET to admin API MUST fail with 401
+    const unauth = await fetch(`${base}/api/admin-registrations`);
+    assert.equal(unauth.status, 401);
+
+    // 3. Wrong password login MUST fail with 401
+    const badLogin = await fetch(`${base}/api/admin-registrations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: "wrong-password" }),
+    });
+    assert.equal(badLogin.status, 401);
+
+    // 4. Correct password returns token
+    const okLogin = await fetch(`${base}/api/admin-registrations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: secret }),
+    });
+    assert.equal(okLogin.status, 200);
+    const loginJson = await okLogin.json();
+    assert.equal(loginJson.ok, true);
+    assert.ok(loginJson.token);
+
+    // 5. Authenticated GET returns full unmasked phone numbers with no-store header
+    const adminGet = await fetch(`${base}/api/admin-registrations`, {
+      headers: { Authorization: `Bearer ${loginJson.token}` },
+    });
+    assert.equal(adminGet.status, 200);
+    assert.match(adminGet.headers.get("cache-control") || "", /no-store/);
+    const adminJson = await adminGet.json();
+    assert.equal(adminJson.ok, true);
+    assert.ok(adminJson.registrations.length > 0);
+    assert.match(adminJson.registrations[0].phone, /^\d{3}-\d{3}-\d{4}$/);
+    assert.match(adminJson.registrations[0].maskedPhone, /^\d{2}x-xxx-\d{4}$/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    if (prevAdminPass === undefined) {
+      delete process.env.ADMIN_PASSWORD;
+    } else {
+      process.env.ADMIN_PASSWORD = prevAdminPass;
+    }
   }
 });

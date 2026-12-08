@@ -46,6 +46,7 @@
 | `GOOGLE_SHEET_ID` | Spreadsheet ID จากขั้นตอนที่ 2 |
 | `GOOGLE_SERVICE_ACCOUNT_EMAIL` | `client_email` จากไฟล์ JSON |
 | `GOOGLE_PRIVATE_KEY` | `private_key` จากไฟล์ JSON (วางทั้งชุดรวม `-----BEGIN PRIVATE KEY-----` ได้เลย) |
+| `ADMIN_PASSWORD` | รหัสผ่านสำหรับเข้าหน้า `/admin` เพื่อดูรายชื่อพร้อมเบอร์โทรเต็มและส่งออก CSV (แนะนำให้ติ๊ก Contains secret values) |
 
 3. กด **Deploys → Trigger deploy → Clear cache and deploy site**
 4. เปิดหน้าเว็บ — แถบสีเหลือง "โหมดตัวอย่าง" จะหายไปอัตโนมัติ และสถานะ Dashboard จะเปลี่ยนเป็น **เชื่อมต่อ Google Sheet แบบ Realtime**

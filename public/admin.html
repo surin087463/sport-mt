@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Admin • รายชื่อและเบอร์โทรนักกีฬา Moonfire Empire (WUH)</title>
+    <meta name="theme-color" content="#C81E3A" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Mali:wght@500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/admin.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <a href="/" class="brand">
+          <span class="brand-flame" aria-hidden="true">🔐</span>
+          <span class="brand-text">
+            <strong>Moonfire Admin</strong>
+            <small>ระบบดูรายชื่อและเบอร์โทรเต็ม • WUH</small>
+          </span>
+        </a>
+
+        <nav class="topbar-nav" aria-label="เมนูผู้ดูแลระบบ">
+          <a href="/" class="nav-pill">← กลับหน้าแบบสอบถาม</a>
+          <button type="button" class="nav-pill hidden" id="logout-btn">
+            🚪 ออกจากระบบ
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="admin-main">
+      <div class="container">
+        <!-- Login View -->
+        <section class="admin-login-wrap" id="admin-login-view">
+          <div class="card admin-login-card">
+            <div class="admin-lock-badge" aria-hidden="true">🛡️</div>
+            <h1>เข้าสู่ระบบผู้ดูแล (Admin)</h1>
+            <p class="section-desc">
+              สำหรับทีมงานดูรายชื่อนักกีฬาพร้อม <strong>เบอร์โทรเต็ม</strong>
+              (ที่ซ่อน/Mask ไว้บนหน้าสาธารณะ) และดาวน์โหลดไฟล์ Excel/CSV
+            </p>
+
+            <form id="admin-login-form" class="admin-login-form" novalidate>
+              <div class="field">
+                <label for="admin-password">รหัสผ่านผู้ดูแลระบบ</label>
+                <div class="password-input-wrap">
+                  <input
+                    type="password"
+                    id="admin-password"
+                    name="password"
+                    placeholder="กรอกรหัสผ่านผู้ดูแลระบบ"
+                    required
+                    autocomplete="current-password"
+                  />
+                  <button
+                    type="button"
+                    class="toggle-pass-btn"
+                    id="toggle-pass-btn"
+                    aria-label="แสดงหรือซ่อนรหัสผ่าน"
+                  >
+                    👁️
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-alert hidden" id="login-error" role="alert"></div>
+
+              <button type="submit" class="btn btn-primary btn-submit" id="login-btn">
+                เข้าสู่ระบบผู้ดูแล 🔐
+              </button>
+            </form>
+
+            <p class="admin-login-hint">
+              🔒 ข้อมูลหน้านี้ไม่ถูก Cache บน CDN และเซสชันจะล้างอัตโนมัติเมื่อปิดแท็บเบราว์เซอร์
+            </p>
+          </div>
+        </section>
+
+        <!-- Authenticated Admin Dashboard View -->
+        <section class="hidden" id="admin-dashboard-view">
+          <div class="demo-banner admin-mode-banner hidden" id="admin-demo-banner" role="status">
+            🧪 โหมดตัวอย่าง (Demo Mode) — ยังไม่ได้เชื่อมต่อ Google Sheet จริง
+          </div>
+
+          <div class="dashboard-toolbar card">
+            <div class="live-indicator">
+              <span class="live-dot" id="admin-live-dot" aria-hidden="true"></span>
+              <div>
+                <strong id="admin-status-text">โหมดผู้ดูแลระบบ (แสดงเบอร์โทรเต็ม)</strong>
+                <p class="live-meta">
+                  อัปเดตล่าสุด: <span id="admin-updated">-</span> • เฉพาะเจ้าหน้าที่ที่ได้รับสิทธิ์เท่านั้น
+                </p>
+              </div>
+            </div>
+
+            <div class="toolbar-actions">
+              <button type="button" class="btn btn-outline btn-sm" id="admin-refresh-btn">
+                🔄 รีเฟรช
+              </button>
+              <button type="button" class="btn btn-primary btn-sm" id="export-csv-btn">
+                📥 ดาวน์โหลด Excel (.csv)
+              </button>
+            </div>
+          </div>
+
+          <!-- KPI Cards -->
+          <div class="kpi-grid">
+            <article class="card kpi-card kpi-crimson">
+              <div class="kpi-icon" aria-hidden="true">🏃‍♂️</div>
+              <div class="kpi-body">
+                <span class="kpi-label">ผู้สมัครทั้งหมด</span>
+                <strong class="kpi-value" id="admin-kpi-athletes">0</strong>
+                <span class="kpi-sub">คน</span>
+              </div>
+            </article>
+
+            <article class="card kpi-card kpi-gold">
+              <div class="kpi-icon" aria-hidden="true">🎯</div>
+              <div class="kpi-body">
+                <span class="kpi-label">ยอดลงแข่งรวม</span>
+                <strong class="kpi-value" id="admin-kpi-entries">0</strong>
+                <span class="kpi-sub">รายการกีฬา</span>
+              </div>
+            </article>
+
+            <article class="card kpi-card kpi-blue">
+              <div class="kpi-icon" aria-hidden="true">🏆</div>
+              <div class="kpi-body">
+                <span class="kpi-label">กีฬายอดนิยม</span>
+                <strong class="kpi-value kpi-value-sm" id="admin-kpi-top-sport">-</strong>
+                <span class="kpi-sub" id="admin-kpi-top-count">0 คน</span>
+              </div>
+            </article>
+
+            <article class="card kpi-card kpi-green">
+              <div class="kpi-icon" aria-hidden="true">🏥</div>
+              <div class="kpi-body">
+                <span class="kpi-label">แผนกที่เข้าร่วม</span>
+                <strong class="kpi-value" id="admin-kpi-depts">0</strong>
+                <span class="kpi-sub">แผนก</span>
+              </div>
+            </article>
+          </div>
+
+          <!-- Full Phone Registrations Table -->
+          <article class="card table-card">
+            <div class="table-header">
+              <div>
+                <h3>รายชื่อผู้สมัครและเบอร์โทรติดต่อ (เต็ม)</h3>
+                <p class="card-sub">
+                  แสดง <strong id="admin-filtered-count">0</strong> จาก
+                  <strong id="admin-total-count">0</strong> รายการ
+                </p>
+              </div>
+
+              <div class="table-controls">
+                <label class="search-box">
+                  <span class="sr-only">ค้นหาชื่อ แผนก หรือเบอร์โทร</span>
+                  <span class="search-icon" aria-hidden="true">🔎</span>
+                  <input
+                    type="search"
+                    id="admin-search"
+                    placeholder="ค้นหาชื่อ แผนก หรือเบอร์โทร..."
+                  />
+                </label>
+
+                <label class="select-box">
+                  <span class="sr-only">กรองตามเพศ</span>
+                  <select id="admin-gender-filter">
+                    <option value="">เพศ: ทั้งหมด</option>
+                    <option value="ชาย">ชาย</option>
+                    <option value="หญิง">หญิง</option>
+                    <option value="เพศทางเลือก">เพศทางเลือก</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div class="sport-filter-chips" id="admin-sport-chips" role="group"></div>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">ชื่อ - สกุล</th>
+                    <th scope="col">แผนก</th>
+                    <th scope="col">เพศ</th>
+                    <th scope="col">เบอร์โทรเต็ม (สำหรับติดต่อ)</th>
+                    <th scope="col">กีฬาที่สมัคร</th>
+                    <th scope="col">เวลาที่สมัคร</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-tbody">
+                  <tr>
+                    <td colspan="7" class="empty-cell">กำลังโหลดข้อมูล...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+      </div>
+    </main>
+
+    <div class="toast hidden" id="admin-toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

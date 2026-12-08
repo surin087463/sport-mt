@@ -173,6 +173,7 @@ fieldset {
   border: 1.5px solid var(--border);
   background: var(--surface);
   color: var(--ink);
+  text-decoration: none;
   font-size: 0.88rem;
   font-weight: 500;
   padding: 0.48rem 0.9rem;
@@ -589,7 +590,6 @@ fieldset {
 
 .tab-panel {
   display: none;
-  animation: fadeUp 0.25s ease;
 }
 
 .tab-panel.is-active {
@@ -934,6 +934,37 @@ fieldset {
   font-size: 0.75rem;
   color: var(--ink-muted);
   font-weight: 500;
+}
+
+.sport-step-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+  padding-top: 0.8rem;
+  border-top: 1px dashed var(--border);
+}
+
+.chosen-sports-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1.1rem;
+  border-radius: var(--radius-sm);
+  background: #fffbeb;
+  border: 1.5px solid #fde68a;
+  color: #92400e;
+  font-size: 0.88rem;
+}
+
+.chosen-sports-banner.is-ready {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #166534;
 }
 
 /* Form Alert & Submit Bar */
@@ -1518,6 +1549,17 @@ fieldset {
   color: var(--ink-soft) !important;
 }
 
+.footer-admin-link {
+  color: var(--ink-muted);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.footer-admin-link:hover {
+  color: var(--crimson);
+  text-decoration: underline;
+}
+
 /* Modals */
 .modal-backdrop {
   position: fixed;
@@ -1619,6 +1661,143 @@ fieldset {
   font-size: 0.88rem;
   font-weight: 500;
   box-shadow: var(--shadow-lg);
+}
+
+/* ==========================================================================
+   Admin Page Styles
+   ========================================================================== */
+.admin-main {
+  padding: 2rem 0 4rem;
+  min-height: calc(100vh - 80px);
+}
+
+.admin-login-wrap {
+  display: grid;
+  place-items: center;
+  padding: 2rem 0;
+}
+
+.admin-login-card {
+  width: min(460px, 100%);
+  padding: 2.2rem 1.8rem;
+  text-align: center;
+}
+
+.admin-lock-badge {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 0.9rem;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  font-size: 2rem;
+  background: var(--crimson-soft);
+  border: 1.5px solid #fecdd3;
+}
+
+.admin-login-card h1 {
+  margin: 0 0 0.45rem;
+  font-family: var(--font-display);
+  font-size: 1.65rem;
+  color: var(--crimson-dark);
+}
+
+.admin-login-form {
+  margin-top: 1.35rem;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.password-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-input-wrap input {
+  width: 100%;
+  padding: 0.78rem 2.9rem 0.78rem 1rem;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.98rem;
+}
+
+.password-input-wrap input:focus {
+  outline: none;
+  border-color: var(--crimson);
+  box-shadow: 0 0 0 4px rgba(200, 30, 58, 0.12);
+}
+
+.toggle-pass-btn {
+  position: absolute;
+  right: 8px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 1.15rem;
+  padding: 0.35rem;
+  border-radius: 8px;
+}
+
+.admin-login-hint {
+  margin: 1.1rem 0 0;
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+}
+
+.admin-mode-banner {
+  border-radius: var(--radius-md);
+  padding: 0.65rem 1rem;
+  margin-bottom: 1rem;
+  text-align: center;
+}
+
+.admin-phone-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.admin-phone-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.admin-phone-link {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--crimson-dark);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.admin-phone-link:hover {
+  text-decoration: underline;
+}
+
+.copy-phone-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 0.12rem 0.38rem;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.copy-phone-btn:hover {
+  border-color: var(--crimson);
+  background: var(--crimson-soft);
+}
+
+.admin-mask-note {
+  font-size: 0.72rem;
+  color: var(--ink-soft);
+  white-space: nowrap;
 }
 
 /* ==========================================================================

@@ -197,11 +197,11 @@
             <div class="card form-card">
               <div class="section-head">
                 <div>
-                  <span class="section-chip">ขั้นตอนง่ายๆ 2 ส่วน</span>
+                  <span class="section-chip">ขั้นตอนง่ายๆ 2 ส่วน • เลือกกีฬาก่อนแล้วค่อยกรอกข้อมูล</span>
                   <h2>ลงทะเบียนนักกีฬา Show Proud ✨</h2>
                   <p class="section-desc">
-                    กรุณากรอกข้อมูลให้ครบทุกช่อง (<span class="req-star">*</span> บังคับกรอกทุกช่อง)
-                    และเลือกชนิดกีฬาที่ต้องการร่วมสนุกได้มากกว่า 1 รายการ
+                    เริ่มจากคลิกเลือกชนิดกีฬาที่อยากร่วมสนุกด้านล่าง (เลือกได้มากกว่า 1 รายการ)
+                    แล้วกรอกข้อมูลผู้สมัครให้ครบทุกช่อง (<span class="req-star">*</span> บังคับกรอกทุกช่อง)
                   </p>
                 </div>
               </div>
@@ -219,11 +219,45 @@
                   />
                 </div>
 
-                <!-- Part 1: Athlete Details -->
-                <fieldset class="form-group-block">
+                <!-- Part 1: Sport Selection Cards FIRST -->
+                <fieldset class="form-group-block form-block-sports" id="step-sports">
                   <legend class="block-title">
-                    <span class="step-num">1</span> ข้อมูลผู้สมัคร
+                    <span class="step-num">1</span> เลือกชนิดกีฬาที่อยากร่วมสนุก
+                    <span class="req-star" aria-hidden="true">*</span>
                   </legend>
+                  <p class="block-subtitle">
+                    แตะที่การ์ดกีฬาเพื่อเลือกได้เลย —
+                    <strong>1 คนเลือกได้หลายชนิดกีฬา (ไม่จำกัดจำนวน)</strong>
+                  </p>
+
+                  <div class="sports-grid" id="sports-selector">
+                    <!-- Rendered dynamically by app.js with all 4 sport cards -->
+                  </div>
+                  <p class="field-error" id="err-sports" role="alert"></p>
+
+                  <div class="sport-step-bar">
+                    <div class="selected-summary" id="selected-sports-summary">
+                      ยังไม่ได้เลือกชนิดกีฬา (เลือกอย่างน้อย 1 รายการ)
+                    </div>
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm hidden"
+                      id="scroll-to-info-btn"
+                    >
+                      ถัดไป: กรอกข้อมูลผู้สมัคร ↓
+                    </button>
+                  </div>
+                </fieldset>
+
+                <!-- Part 2: Athlete Details SECOND -->
+                <fieldset class="form-group-block" id="step-info">
+                  <legend class="block-title">
+                    <span class="step-num">2</span> กรอกข้อมูลผู้สมัคร
+                  </legend>
+
+                  <div class="chosen-sports-banner" id="chosen-sports-banner">
+                    👆 เลือกชนิดกีฬาด้านบนอย่างน้อย 1 รายการ แล้วกรอกข้อมูลของคุณด้านล่างได้เลยครับ
+                  </div>
 
                   <div class="form-grid-2">
                     <div class="field">
@@ -315,29 +349,12 @@
                   </div>
                 </fieldset>
 
-                <!-- Part 2: Sport Selection Cards -->
-                <fieldset class="form-group-block">
-                  <legend class="block-title">
-                    <span class="step-num">2</span> คุณจะร่วมสนุกกีฬาใดบ้าง?
-                    <span class="req-star" aria-hidden="true">*</span>
-                  </legend>
-                  <p class="block-subtitle">
-                    โปรดแจ้งประเภทกีฬาที่คุณต้องการ Show Proud —
-                    <strong>1 คนเลือกได้หลายชนิดกีฬา (ไม่จำกัดจำนวน)</strong>
-                  </p>
-
-                  <div class="sports-grid" id="sports-selector">
-                    <!-- Rendered dynamically by app.js with all 4 sport cards -->
-                  </div>
-                  <p class="field-error" id="err-sports" role="alert"></p>
-                </fieldset>
-
                 <!-- Form Error Summary & Submit Bar -->
                 <div class="form-alert hidden" id="form-global-error" role="alert"></div>
 
                 <div class="submit-bar">
-                  <div class="selected-summary" id="selected-sports-summary">
-                    ยังไม่ได้เลือกชนิดกีฬา (เลือกอย่างน้อย 1 รายการ)
+                  <div class="selected-summary" id="submit-sports-summary">
+                    กรุณาเลือกกีฬาและกรอกข้อมูลให้ครบทั้ง 5 ช่อง
                   </div>
                   <button type="submit" class="btn btn-primary btn-submit" id="submit-btn">
                     <span class="submit-text">ยืนยันการสมัครแข่ง 🔥</span>
@@ -523,7 +540,8 @@
           โรงพยาบาลศูนย์การแพทย์มหาวิทยาลัยวลัยลักษณ์ (WUH)
         </p>
         <p class="footer-sub">
-          ข้อมูลบันทึกอย่างปลอดภัยบน Google Sheets และปกป้องเบอร์โทรตามหลัก PDPA
+          ข้อมูลบันทึกอย่างปลอดภัยบน Google Sheets และปกป้องเบอร์โทรตามหลัก PDPA •
+          <a href="/admin" class="footer-admin-link">🔐 สำหรับผู้ดูแลระบบ (Admin)</a>
         </p>
       </div>
     </footer>

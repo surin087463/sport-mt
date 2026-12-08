@@ -4,6 +4,7 @@ import {
   cleanText,
   maskPhone,
   normalizeGender,
+  normalizePhoneDigits,
   parseSportsCell,
   sanitizeForSheet,
 } from "./validation.mjs";
@@ -213,6 +214,65 @@ export function mapSheetRowsToPublicRecords(rows) {
   return records.reverse();
 }
 
+export function formatPhoneDisplay(raw) {
+  const digits = normalizePhoneDigits(raw);
+  if (digits.length === 10) {
+    return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+  }
+  if (digits.length === 9) {
+    return `${digits.slice(0, 2)}-${digits.slice(2, 5)}-${digits.slice(5)}`;
+  }
+  return cleanText(String(raw ?? ""), 30) || "-";
+}
+
+/**
+ * Admin-only mapper: includes unmasked phone number for authorized staff.
+ * MUST ONLY be called after verified admin authentication.
+ */
+export function mapSheetRowsToAdminRecords(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return [];
+
+  const firstCell = String(rows[0]?.[0] ?? "").trim().toLowerCase();
+  const secondCell = String(rows[0]?.[1] ?? "").trim();
+  const hasHeader =
+    firstCell.includes("เวลา") ||
+    firstCell.includes("timestamp") ||
+    secondCell.includes("ชื่อ");
+
+  const dataRows = hasHeader ? rows.slice(1) : rows;
+  const records = [];
+
+  for (let i = 0; i < dataRows.length; i += 1) {
+    const row = dataRows[i] || [];
+    const timestamp = cleanText(String(row[0] ?? ""), 60);
+    const fullName = cleanText(String(row[1] ?? ""), 120);
+    const department = cleanText(String(row[2] ?? ""), 120);
+    const gender = normalizeGender(String(row[3] ?? ""));
+    const rawPhone = String(row[4] ?? "");
+    const phoneDigits = normalizePhoneDigits(rawPhone);
+    const phone = formatPhoneDisplay(rawPhone);
+    const maskedPhone = maskPhone(rawPhone);
+    const sports = parseSportsCell(row[5]);
+
+    if (!fullName && sports.length === 0) continue;
+
+    records.push({
+      id: `row-${i + 2}`,
+      timestamp,
+      fullName,
+      department: department || "-",
+      gender,
+      phone,
+      phoneDigits,
+      maskedPhone,
+      sports,
+      sportCount: sports.length,
+    });
+  }
+
+  return records.reverse();
+}
+
 export async function fetchRegistrationsFromSheet(config) {
   const token = await getAccessToken(config);
   const tabName = await resolveSheetTabName(config, token);
@@ -230,6 +290,25 @@ export async function fetchRegistrationsFromSheet(config) {
 
   const data = await resp.json();
   return mapSheetRowsToPublicRecords(data.values || []);
+}
+
+export async function fetchAdminRegistrationsFromSheet(config) {
+  const token = await getAccessToken(config);
+  const tabName = await resolveSheetTabName(config, token);
+  const range = encodeURIComponent(`${quoteTabName(tabName)}!A:G`);
+  const url = `${SHEETS_API_BASE}/${encodeURIComponent(config.sheetId)}/values/${range}?majorDimension=ROWS`;
+
+  const resp = await fetch(url, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text();
+    throw new Error(`Failed to read Google Sheet (${resp.status}): ${errText.slice(0, 300)}`);
+  }
+
+  const data = await resp.json();
+  return mapSheetRowsToAdminRecords(data.values || []);
 }
 
 export async function appendRegistrationToSheet(config, record) {
