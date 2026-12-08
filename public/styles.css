@@ -1800,6 +1800,126 @@ fieldset {
   white-space: nowrap;
 }
 
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.row-act-btn {
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 0.28rem 0.58rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.row-act-edit:hover {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+  color: #92400e;
+}
+
+.row-act-del:hover {
+  border-color: #dc2626;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.admin-modal-card {
+  width: min(640px, 100%);
+  text-align: left;
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+.admin-modal-close {
+  background: var(--bg-soft);
+  box-shadow: none;
+}
+
+.admin-crud-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.admin-sport-checks {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.5rem;
+}
+
+.admin-sport-check {
+  position: relative;
+  cursor: pointer;
+}
+
+.admin-sport-check input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  cursor: pointer;
+}
+
+.admin-sport-check-box {
+  display: block;
+  padding: 0.58rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 2px solid transparent;
+  font-size: 0.82rem;
+  font-weight: 600;
+  opacity: 0.65;
+  transition: all 0.15s ease;
+}
+
+.admin-sport-check input:checked + .admin-sport-check-box {
+  opacity: 1;
+  border-color: currentColor;
+  box-shadow: 0 4px 12px rgba(43, 24, 28, 0.1);
+}
+
+.admin-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 0.4rem;
+}
+
+.admin-modal-actions .btn {
+  padding: 0.65rem 1.3rem;
+  font-size: 0.92rem;
+}
+
+.btn-danger {
+  background: #dc2626;
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(220, 38, 38, 0.28);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+@media (max-width: 680px) {
+  .admin-sport-checks {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-modal-actions {
+    flex-direction: column-reverse;
+  }
+
+  .admin-modal-actions .btn {
+    width: 100%;
+  }
+}
+
 /* ==========================================================================
    Responsive Breakpoints
    ========================================================================== */

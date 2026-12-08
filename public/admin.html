@@ -103,10 +103,13 @@
             </div>
 
             <div class="toolbar-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="admin-add-btn">
+                ➕ เพิ่มรายชื่อ
+              </button>
               <button type="button" class="btn btn-outline btn-sm" id="admin-refresh-btn">
                 🔄 รีเฟรช
               </button>
-              <button type="button" class="btn btn-primary btn-sm" id="export-csv-btn">
+              <button type="button" class="btn btn-secondary btn-sm" id="export-csv-btn">
                 📥 ดาวน์โหลด Excel (.csv)
               </button>
             </div>
@@ -198,11 +201,12 @@
                     <th scope="col">เบอร์โทรเต็ม (สำหรับติดต่อ)</th>
                     <th scope="col">กีฬาที่สมัคร</th>
                     <th scope="col">เวลาที่สมัคร</th>
+                    <th scope="col">จัดการ</th>
                   </tr>
                 </thead>
                 <tbody id="admin-tbody">
                   <tr>
-                    <td colspan="7" class="empty-cell">กำลังโหลดข้อมูล...</td>
+                    <td colspan="8" class="empty-cell">กำลังโหลดข้อมูล...</td>
                   </tr>
                 </tbody>
               </table>
@@ -211,6 +215,139 @@
         </section>
       </div>
     </main>
+
+    <!-- Add / Edit Athlete Modal -->
+    <div
+      class="modal-backdrop hidden"
+      id="admin-edit-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="admin-edit-title"
+    >
+      <div class="modal-card admin-modal-card">
+        <button
+          type="button"
+          class="modal-close admin-modal-close"
+          id="close-edit-modal"
+          aria-label="ปิดหน้าต่าง"
+        >
+          ✕
+        </button>
+        <h2 id="admin-edit-title">เพิ่มรายชื่อนักกีฬา</h2>
+        <p class="modal-subtitle" id="admin-edit-subtitle">
+          กรอกข้อมูลให้ครบทุกช่องและเลือกชนิดกีฬาอย่างน้อย 1 รายการ
+        </p>
+
+        <form id="admin-crud-form" class="admin-crud-form" novalidate>
+          <div class="field">
+            <span class="field-label">
+              ชนิดกีฬาที่สมัคร <span class="req-star">*</span>
+            </span>
+            <div class="admin-sport-checks" id="admin-form-sports"></div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="crud-fullName">
+                ชื่อ - สกุล <span class="req-star">*</span>
+              </label>
+              <input
+                type="text"
+                id="crud-fullName"
+                required
+                maxlength="120"
+                placeholder="เช่น น.ส.สมหญิง ใจดี"
+              />
+            </div>
+
+            <div class="field">
+              <label for="crud-department">
+                แผนก / หน่วยงาน <span class="req-star">*</span>
+              </label>
+              <input
+                type="text"
+                id="crud-department"
+                required
+                maxlength="120"
+                placeholder="เช่น แผนกการพยาบาลผู้ป่วยนอก"
+              />
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <span class="field-label">เพศ <span class="req-star">*</span></span>
+              <div class="gender-pills">
+                <label class="gender-pill">
+                  <input type="radio" name="crud-gender" value="ชาย" required />
+                  <span class="gender-pill-box">ชาย</span>
+                </label>
+                <label class="gender-pill">
+                  <input type="radio" name="crud-gender" value="หญิง" required />
+                  <span class="gender-pill-box">หญิง</span>
+                </label>
+                <label class="gender-pill">
+                  <input type="radio" name="crud-gender" value="เพศทางเลือก" required />
+                  <span class="gender-pill-box">เพศทางเลือก</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="crud-phone">
+                เบอร์โทร <span class="req-star">*</span>
+              </label>
+              <input
+                type="tel"
+                id="crud-phone"
+                inputmode="numeric"
+                required
+                maxlength="15"
+                placeholder="เช่น 081-234-5678"
+              />
+            </div>
+          </div>
+
+          <div class="form-alert hidden" id="crud-error" role="alert"></div>
+
+          <div class="admin-modal-actions">
+            <button type="button" class="btn btn-outline" id="cancel-edit-modal">
+              ยกเลิก
+            </button>
+            <button type="submit" class="btn btn-primary" id="crud-submit-btn">
+              บันทึกข้อมูล
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div
+      class="modal-backdrop hidden"
+      id="admin-delete-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="admin-delete-title"
+    >
+      <div class="modal-card">
+        <div class="success-icon" aria-hidden="true">🗑️</div>
+        <h2 id="admin-delete-title">ยืนยันการลบรายชื่อ?</h2>
+        <p class="modal-subtitle">
+          การลบจะมีผลทันทีและไม่สามารถกู้คืนอัตโนมัติได้
+        </p>
+        <div class="success-summary" id="admin-delete-summary"></div>
+        <div class="form-alert hidden" id="delete-error" role="alert"></div>
+        <div class="admin-modal-actions">
+          <button type="button" class="btn btn-outline" id="cancel-delete-modal">
+            ยกเลิก
+          </button>
+          <button type="button" class="btn btn-danger" id="confirm-delete-btn">
+            🗑️ ยืนยันลบรายชื่อ
+          </button>
+        </div>
+      </div>
+    </div>
 
     <div class="toast hidden" id="admin-toast" role="status" aria-live="polite"></div>
   </body>

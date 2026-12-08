@@ -1,6 +1,8 @@
 const ADMIN_API_URL = "/api/admin-registrations";
 const TOKEN_STORAGE_KEY = "moonfire_admin_token";
 
+const GENDERS = ["ชาย", "หญิง", "เพศทางเลือก"];
+
 const SPORTS = [
   {
     name: "กระชากสายฟ้า พันธนาการมนต์ตรา (ชักเย่อ)",
@@ -40,6 +42,8 @@ const state = {
   filterSport: "",
   filterGender: "",
   searchQuery: "",
+  editingRecord: null, // null = create mode, object = edit mode
+  deletingRecord: null,
 };
 
 const el = {
@@ -55,6 +59,7 @@ const el = {
   demoBanner: document.getElementById("admin-demo-banner"),
   statusText: document.getElementById("admin-status-text"),
   updated: document.getElementById("admin-updated"),
+  addBtn: document.getElementById("admin-add-btn"),
   refreshBtn: document.getElementById("admin-refresh-btn"),
   exportBtn: document.getElementById("export-csv-btn"),
 
@@ -70,15 +75,56 @@ const el = {
   genderFilter: document.getElementById("admin-gender-filter"),
   sportChips: document.getElementById("admin-sport-chips"),
   tbody: document.getElementById("admin-tbody"),
+
+  editModal: document.getElementById("admin-edit-modal"),
+  editTitle: document.getElementById("admin-edit-title"),
+  editSubtitle: document.getElementById("admin-edit-subtitle"),
+  closeEditModal: document.getElementById("close-edit-modal"),
+  cancelEditModal: document.getElementById("cancel-edit-modal"),
+  crudForm: document.getElementById("admin-crud-form"),
+  crudSportsWrap: document.getElementById("admin-form-sports"),
+  crudFullName: document.getElementById("crud-fullName"),
+  crudDepartment: document.getElementById("crud-department"),
+  crudPhone: document.getElementById("crud-phone"),
+  crudError: document.getElementById("crud-error"),
+  crudSubmitBtn: document.getElementById("crud-submit-btn"),
+
+  deleteModal: document.getElementById("admin-delete-modal"),
+  deleteSummary: document.getElementById("admin-delete-summary"),
+  deleteError: document.getElementById("delete-error"),
+  cancelDeleteModal: document.getElementById("cancel-delete-modal"),
+  confirmDeleteBtn: document.getElementById("confirm-delete-btn"),
+
   toast: document.getElementById("admin-toast"),
 };
 
 function init() {
+  renderCrudSportCheckboxes();
   bindEvents();
   if (state.token) {
     loadAdminData({ silentUnauthorized: true });
   } else {
     showLoginView();
+  }
+}
+
+function renderCrudSportCheckboxes() {
+  el.crudSportsWrap.textContent = "";
+  for (const sp of SPORTS) {
+    const label = document.createElement("label");
+    label.className = "admin-sport-check";
+
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.name = "crud-sports";
+    input.value = sp.name;
+
+    const pill = document.createElement("span");
+    pill.className = `admin-sport-check-box ${sp.badgeClass}`;
+    pill.textContent = sp.name;
+
+    label.append(input, pill);
+    el.crudSportsWrap.appendChild(label);
   }
 }
 
@@ -93,6 +139,7 @@ function bindEvents() {
   el.logoutBtn.addEventListener("click", handleLogout);
   el.refreshBtn.addEventListener("click", () => loadAdminData({ showToastOnDone: true }));
   el.exportBtn.addEventListener("click", exportFilteredCsv);
+  el.addBtn.addEventListener("click", () => openEditModal(null));
 
   el.searchInput.addEventListener("input", () => {
     state.searchQuery = el.searchInput.value.trim().toLowerCase();
@@ -102,6 +149,39 @@ function bindEvents() {
   el.genderFilter.addEventListener("change", () => {
     state.filterGender = el.genderFilter.value;
     renderTable();
+  });
+
+  // Format phone in CRUD modal
+  el.crudPhone.addEventListener("input", () => {
+    const digits = el.crudPhone.value.replace(/[^\d]/g, "").slice(0, 10);
+    if (digits.length > 6) {
+      el.crudPhone.value = `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+    } else if (digits.length > 3) {
+      el.crudPhone.value = `${digits.slice(0, 3)}-${digits.slice(3)}`;
+    } else {
+      el.crudPhone.value = digits;
+    }
+  });
+
+  // Modal controls
+  el.closeEditModal.addEventListener("click", closeEditModal);
+  el.cancelEditModal.addEventListener("click", closeEditModal);
+  el.editModal.addEventListener("click", (e) => {
+    if (e.target === el.editModal) closeEditModal();
+  });
+  el.crudForm.addEventListener("submit", handleCrudSubmit);
+
+  el.cancelDeleteModal.addEventListener("click", closeDeleteModal);
+  el.deleteModal.addEventListener("click", (e) => {
+    if (e.target === el.deleteModal) closeDeleteModal();
+  });
+  el.confirmDeleteBtn.addEventListener("click", handleConfirmDelete);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeEditModal();
+      closeDeleteModal();
+    }
   });
 }
 
@@ -122,6 +202,21 @@ function showDashboardView() {
   el.loginView.classList.add("hidden");
   el.dashboardView.classList.remove("hidden");
   el.logoutBtn.classList.remove("hidden");
+}
+
+function applyAdminPayload(data) {
+  state.registrations = Array.isArray(data.registrations) ? data.registrations : [];
+  state.summary = data.summary || state.summary;
+
+  el.demoBanner.classList.toggle("hidden", Boolean(data.configured));
+  el.statusText.textContent = data.configured
+    ? "โหมดผู้ดูแลระบบ (แสดงเบอร์โทรเต็ม + เพิ่ม/แก้ไข/ลบ)"
+    : "โหมดตัวอย่าง (Demo Admin — เพิ่ม/แก้ไข/ลบ)";
+  el.updated.textContent = data.updatedAt || "-";
+
+  renderSummary();
+  renderSportChips();
+  renderTable();
 }
 
 async function handleLogin(e) {
@@ -169,8 +264,18 @@ function handleLogout() {
   state.token = "";
   state.registrations = [];
   sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  closeEditModal();
+  closeDeleteModal();
   showLoginView();
   showToast("ออกจากระบบผู้ดูแลเรียบร้อยแล้ว");
+}
+
+function handleUnauthorized(silent = false) {
+  state.token = "";
+  sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  closeEditModal();
+  closeDeleteModal();
+  showLoginView(silent ? "" : "เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง");
 }
 
 async function loadAdminData({ silentUnauthorized = false, showToastOnDone = false } = {}) {
@@ -182,9 +287,7 @@ async function loadAdminData({ silentUnauthorized = false, showToastOnDone = fal
     });
 
     if (resp.status === 401) {
-      state.token = "";
-      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-      showLoginView(silentUnauthorized ? "" : "เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง");
+      handleUnauthorized(silentUnauthorized);
       return;
     }
 
@@ -194,19 +297,8 @@ async function loadAdminData({ silentUnauthorized = false, showToastOnDone = fal
       return;
     }
 
-    state.registrations = Array.isArray(data.registrations) ? data.registrations : [];
-    state.summary = data.summary || state.summary;
-
-    el.demoBanner.classList.toggle("hidden", Boolean(data.configured));
-    el.statusText.textContent = data.configured
-      ? "เชื่อมต่อ Google Sheet จริง (โหมดผู้ดูแล — แสดงเบอร์โทรเต็ม)"
-      : "โหมดตัวอย่าง (Demo Admin — แสดงเบอร์โทรเต็ม)";
-    el.updated.textContent = data.updatedAt || "-";
-
     showDashboardView();
-    renderSummary();
-    renderSportChips();
-    renderTable();
+    applyAdminPayload(data);
 
     if (showToastOnDone) showToast("รีเฟรชข้อมูลล่าสุดเรียบร้อยแล้ว ✨");
   } catch {
@@ -216,6 +308,212 @@ async function loadAdminData({ silentUnauthorized = false, showToastOnDone = fal
   }
 }
 
+// ============================================================================
+// Admin CRUD Modals (Add / Edit / Delete)
+// ============================================================================
+function openEditModal(record) {
+  state.editingRecord = record;
+  el.crudError.classList.add("hidden");
+  el.crudForm.reset();
+
+  const isEdit = Boolean(record);
+  el.editTitle.textContent = isEdit ? "แก้ไขข้อมูลนักกีฬา ✏️" : "เพิ่มรายชื่อนักกีฬาใหม่ ➕";
+  el.editSubtitle.textContent = isEdit
+    ? `กำลังแก้ไขข้อมูลของ ${record.fullName}`
+    : "กรอกข้อมูลให้ครบทุกช่องและเลือกชนิดกีฬาอย่างน้อย 1 รายการ";
+  el.crudSubmitBtn.textContent = isEdit ? "บันทึกการแก้ไข" : "เพิ่มรายชื่อนักกีฬา";
+
+  if (isEdit) {
+    el.crudFullName.value = record.fullName || "";
+    el.crudDepartment.value = record.department === "-" ? "" : record.department || "";
+    el.crudPhone.value = record.phone === "-" ? "" : record.phone || "";
+
+    const genderRadio = el.crudForm.querySelector(
+      `input[name="crud-gender"][value="${record.gender}"]`,
+    );
+    if (genderRadio) genderRadio.checked = true;
+
+    const selectedSet = new Set(record.sports || []);
+    el.crudSportsWrap.querySelectorAll('input[name="crud-sports"]').forEach((cb) => {
+      cb.checked = selectedSet.has(cb.value);
+    });
+  }
+
+  el.editModal.classList.remove("hidden");
+  el.crudFullName.focus();
+}
+
+function closeEditModal() {
+  state.editingRecord = null;
+  el.editModal.classList.add("hidden");
+}
+
+async function handleCrudSubmit(e) {
+  e.preventDefault();
+  el.crudError.classList.add("hidden");
+
+  const fullName = el.crudFullName.value.trim();
+  const department = el.crudDepartment.value.trim();
+  const genderEl = el.crudForm.querySelector('input[name="crud-gender"]:checked');
+  const gender = genderEl ? genderEl.value : "";
+  const phone = el.crudPhone.value.replace(/[^\d]/g, "");
+  const sports = [...el.crudSportsWrap.querySelectorAll('input[name="crud-sports"]:checked')].map(
+    (cb) => cb.value,
+  );
+
+  if (sports.length === 0) {
+    return showCrudError("กรุณาเลือกชนิดกีฬาอย่างน้อย 1 รายการ");
+  }
+  if (fullName.length < 2) {
+    return showCrudError("กรุณากรอกชื่อ - สกุล (อย่างน้อย 2 ตัวอักษร)");
+  }
+  if (!department) {
+    return showCrudError("กรุณากรอกแผนก / หน่วยงาน");
+  }
+  if (!GENDERS.includes(gender)) {
+    return showCrudError("กรุณาเลือกเพศ (ชาย / หญิง / เพศทางเลือก)");
+  }
+  if (!/^0\d{8,9}$/.test(phone)) {
+    return showCrudError("กรุณากรอกเบอร์โทรศัพท์ที่ถูกต้อง (9–10 หลัก ขึ้นต้นด้วย 0)");
+  }
+
+  const isEdit = Boolean(state.editingRecord);
+  el.crudSubmitBtn.disabled = true;
+  el.crudSubmitBtn.textContent = "กำลังบันทึก...";
+
+  try {
+    const payload = isEdit
+      ? {
+          rowNumber: state.editingRecord.rowNumber,
+          expectedTimestamp: state.editingRecord.timestamp,
+          expectedFullName: state.editingRecord.fullName,
+          fullName,
+          department,
+          gender,
+          phone,
+          sports,
+        }
+      : {
+          action: "create",
+          fullName,
+          department,
+          gender,
+          phone,
+          sports,
+        };
+
+    const resp = await fetch(ADMIN_API_URL, {
+      method: isEdit ? "PUT" : "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${state.token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (resp.status === 401) {
+      handleUnauthorized();
+      return;
+    }
+
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) {
+      showCrudError(data.error || "ไม่สามารถบันทึกข้อมูลได้");
+      return;
+    }
+
+    applyAdminPayload(data);
+    closeEditModal();
+    showToast(data.message || (isEdit ? "แก้ไขข้อมูลเรียบร้อยแล้ว ✅" : "เพิ่มรายชื่อเรียบร้อยแล้ว ✅"));
+  } catch {
+    showCrudError("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่");
+  } finally {
+    el.crudSubmitBtn.disabled = false;
+    el.crudSubmitBtn.textContent = isEdit ? "บันทึกการแก้ไข" : "เพิ่มรายชื่อนักกีฬา";
+  }
+}
+
+function showCrudError(msg) {
+  el.crudError.textContent = msg;
+  el.crudError.classList.remove("hidden");
+}
+
+function openDeleteModal(record) {
+  state.deletingRecord = record;
+  el.deleteError.classList.add("hidden");
+  el.deleteSummary.textContent = "";
+
+  const rows = [
+    ["ชื่อ - สกุล", record.fullName],
+    ["แผนก", record.department],
+    ["เบอร์โทร", record.phone],
+    ["กีฬาที่สมัคร", (record.sports || []).map((s) => SPORT_BY_NAME.get(s)?.shortName || s).join(", ")],
+  ];
+  for (const [k, v] of rows) {
+    const div = document.createElement("div");
+    const strong = document.createElement("strong");
+    strong.textContent = `${k}: `;
+    div.append(strong, document.createTextNode(v || "-"));
+    el.deleteSummary.appendChild(div);
+  }
+
+  el.deleteModal.classList.remove("hidden");
+}
+
+function closeDeleteModal() {
+  state.deletingRecord = null;
+  el.deleteModal.classList.add("hidden");
+}
+
+async function handleConfirmDelete() {
+  const rec = state.deletingRecord;
+  if (!rec) return;
+
+  el.deleteError.classList.add("hidden");
+  el.confirmDeleteBtn.disabled = true;
+  el.confirmDeleteBtn.textContent = "กำลังลบข้อมูล...";
+
+  try {
+    const resp = await fetch(ADMIN_API_URL, {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${state.token}`,
+      },
+      body: JSON.stringify({
+        rowNumber: rec.rowNumber,
+        expectedTimestamp: rec.timestamp,
+        expectedFullName: rec.fullName,
+      }),
+    });
+
+    if (resp.status === 401) {
+      handleUnauthorized();
+      return;
+    }
+
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) {
+      el.deleteError.textContent = data.error || "ไม่สามารถลบข้อมูลได้";
+      el.deleteError.classList.remove("hidden");
+      return;
+    }
+
+    applyAdminPayload(data);
+    closeDeleteModal();
+    showToast(data.message || "ลบรายชื่อเรียบร้อยแล้ว 🗑️");
+  } catch {
+    el.deleteError.textContent = "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่";
+    el.deleteError.classList.remove("hidden");
+  } finally {
+    el.confirmDeleteBtn.disabled = false;
+    el.confirmDeleteBtn.textContent = "🗑️ ยืนยันลบรายชื่อ";
+  }
+}
+
+// ============================================================================
+// Rendering Summary, Chips, Table & CSV Export
+// ============================================================================
 function renderSummary() {
   const s = state.summary;
   el.kpiAthletes.textContent = String(s.totalAthletes || 0);
@@ -285,7 +583,7 @@ function renderTable() {
   if (filtered.length === 0) {
     const tr = document.createElement("tr");
     const td = document.createElement("td");
-    td.colSpan = 7;
+    td.colSpan = 8;
     td.className = "empty-cell";
     td.textContent =
       state.registrations.length === 0
@@ -327,7 +625,6 @@ function renderTable() {
     gSpan.textContent = reg.gender;
     tdGender.appendChild(gSpan);
 
-    // Full unmasked phone with Call & Copy actions
     const tdPhone = document.createElement("td");
     tdPhone.dataset.label = "เบอร์โทรเต็ม";
     const phoneWrap = document.createElement("div");
@@ -354,7 +651,7 @@ function renderTable() {
 
     const maskNote = document.createElement("small");
     maskNote.className = "admin-mask-note";
-    maskNote.textContent = `หน้าสาธารณะ: ${reg.maskedPhone || "-"}`;
+    maskNote.textContent = `สาธารณะ: ${reg.maskedPhone || "-"}`;
 
     const phoneTop = document.createElement("div");
     phoneTop.className = "admin-phone-top";
@@ -381,14 +678,34 @@ function renderTable() {
     tdTime.className = "time-cell";
     tdTime.textContent = reg.timestamp || "-";
 
-    tr.append(tdNum, tdName, tdDept, tdGender, tdPhone, tdSports, tdTime);
+    // Row Actions: Edit & Delete
+    const tdActions = document.createElement("td");
+    tdActions.dataset.label = "จัดการ";
+    const actWrap = document.createElement("div");
+    actWrap.className = "row-actions";
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "row-act-btn row-act-edit";
+    editBtn.textContent = "✏️ แก้ไข";
+    editBtn.addEventListener("click", () => openEditModal(reg));
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "row-act-btn row-act-del";
+    delBtn.textContent = "🗑️ ลบ";
+    delBtn.addEventListener("click", () => openDeleteModal(reg));
+
+    actWrap.append(editBtn, delBtn);
+    tdActions.appendChild(actWrap);
+
+    tr.append(tdNum, tdName, tdDept, tdGender, tdPhone, tdSports, tdTime, tdActions);
     el.tbody.appendChild(tr);
   });
 }
 
 function escapeCsvCell(value) {
   let text = String(value ?? "").replace(/\r?\n/g, " ");
-  // Prevent Excel Formula Injection
   if (/^[=+\-@]/.test(text)) text = `'${text}`;
   if (/[",]/.test(text)) text = `"${text.replace(/"/g, '""')}"`;
   return text;
@@ -418,7 +735,6 @@ function exportFilteredCsv() {
     lines.push(line.map(escapeCsvCell).join(","));
   });
 
-  // UTF-8 BOM so Microsoft Excel displays Thai properly
   const csvBlob = new Blob(["\uFEFF" + lines.join("\r\n")], {
     type: "text/csv;charset=utf-8",
   });

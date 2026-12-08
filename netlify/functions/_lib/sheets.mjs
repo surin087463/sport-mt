@@ -15,7 +15,7 @@ const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
 
 let cachedAccessToken = null;
 let tokenExpiresAt = 0;
-let cachedTabName = null;
+let cachedSheetMeta = null;
 let headerVerifiedForTab = null;
 
 export function extractSpreadsheetId(raw) {
@@ -110,11 +110,16 @@ function quoteTabName(tabName) {
   return `'${String(tabName).replace(/'/g, "''")}'`;
 }
 
-async function resolveSheetTabName(config, token) {
-  if (config.sheetTab) return config.sheetTab;
-  if (cachedTabName) return cachedTabName;
+async function resolveSheetMeta(config, token) {
+  if (
+    cachedSheetMeta &&
+    cachedSheetMeta.spreadsheetId === config.sheetId &&
+    (!config.sheetTab || cachedSheetMeta.title === config.sheetTab)
+  ) {
+    return cachedSheetMeta;
+  }
 
-  const url = `${SHEETS_API_BASE}/${encodeURIComponent(config.sheetId)}?fields=sheets.properties.title`;
+  const url = `${SHEETS_API_BASE}/${encodeURIComponent(config.sheetId)}?fields=sheets.properties(sheetId,title)`;
   const resp = await fetch(url, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -125,12 +130,30 @@ async function resolveSheetTabName(config, token) {
   }
 
   const meta = await resp.json();
-  const firstTitle = meta?.sheets?.[0]?.properties?.title;
-  if (!firstTitle) {
+  const sheets = meta?.sheets || [];
+  if (sheets.length === 0) {
     throw new Error("Spreadsheet has no worksheets");
   }
-  cachedTabName = firstTitle;
-  return cachedTabName;
+
+  const matched = config.sheetTab
+    ? sheets.find((s) => s?.properties?.title === config.sheetTab)
+    : sheets[0];
+
+  if (!matched?.properties?.title) {
+    throw new Error(`Worksheet "${config.sheetTab}" not found`);
+  }
+
+  cachedSheetMeta = {
+    spreadsheetId: config.sheetId,
+    title: matched.properties.title,
+    gid: Number(matched.properties.sheetId),
+  };
+  return cachedSheetMeta;
+}
+
+async function resolveSheetTabName(config, token) {
+  const meta = await resolveSheetMeta(config, token);
+  return meta.title;
 }
 
 async function ensureSheetHeader(config, token, tabName) {
@@ -244,6 +267,7 @@ export function mapSheetRowsToAdminRecords(rows) {
 
   for (let i = 0; i < dataRows.length; i += 1) {
     const row = dataRows[i] || [];
+    const rowNumber = hasHeader ? i + 2 : i + 1;
     const timestamp = cleanText(String(row[0] ?? ""), 60);
     const fullName = cleanText(String(row[1] ?? ""), 120);
     const department = cleanText(String(row[2] ?? ""), 120);
@@ -257,7 +281,8 @@ export function mapSheetRowsToAdminRecords(rows) {
     if (!fullName && sports.length === 0) continue;
 
     records.push({
-      id: `row-${i + 2}`,
+      id: `row-${rowNumber}`,
+      rowNumber,
       timestamp,
       fullName,
       department: department || "-",
@@ -346,4 +371,132 @@ export async function appendRegistrationToSheet(config, record) {
   }
 
   return resp.json();
+}
+
+async function verifyRowMatches(config, token, tabName, rowNumber, expectedTimestamp, expectedFullName) {
+  if (!Number.isInteger(rowNumber) || rowNumber < 2) {
+    const err = new Error("หมายเลขแถวไม่ถูกต้อง");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const range = encodeURIComponent(`${quoteTabName(tabName)}!A${rowNumber}:G${rowNumber}`);
+  const url = `${SHEETS_API_BASE}/${encodeURIComponent(config.sheetId)}/values/${range}`;
+  const resp = await fetch(url, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text();
+    throw new Error(`Failed to read target row (${resp.status}): ${errText.slice(0, 300)}`);
+  }
+
+  const data = await resp.json();
+  const row = data?.values?.[0];
+  if (!row || row.length === 0) {
+    const err = new Error("ไม่พบแถวข้อมูลดังกล่าว อาจถูกลบไปแล้ว กรุณากดรีเฟรช");
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const actualTs = cleanText(String(row[0] ?? ""), 60);
+  const actualName = cleanText(String(row[1] ?? ""), 120);
+
+  if (
+    (expectedTimestamp && actualTs !== cleanText(expectedTimestamp, 60)) ||
+    (expectedFullName && actualName !== cleanText(expectedFullName, 120))
+  ) {
+    const err = new Error("ข้อมูลมีการเปลี่ยนแปลงระหว่างทำรายการ กรุณากดรีเฟรชแล้วลองใหม่");
+    err.statusCode = 409;
+    throw err;
+  }
+
+  return { actualTs, actualName };
+}
+
+export async function updateRegistrationInSheet(config, {
+  rowNumber,
+  expectedTimestamp,
+  expectedFullName,
+  record,
+}) {
+  const token = await getAccessToken(config);
+  const { title: tabName } = await resolveSheetMeta(config, token);
+  const { actualTs } = await verifyRowMatches(
+    config,
+    token,
+    tabName,
+    rowNumber,
+    expectedTimestamp,
+    expectedFullName,
+  );
+
+  const range = encodeURIComponent(`${quoteTabName(tabName)}!A${rowNumber}:G${rowNumber}`);
+  const url = `${SHEETS_API_BASE}/${encodeURIComponent(config.sheetId)}/values/${range}?valueInputOption=RAW`;
+
+  const rowValues = [
+    sanitizeForSheet(actualTs || record.timestamp),
+    sanitizeForSheet(record.fullName),
+    sanitizeForSheet(record.department),
+    sanitizeForSheet(record.gender),
+    sanitizeForSheet(record.phone),
+    sanitizeForSheet(record.sports.join(", ")),
+    String(record.sports.length),
+  ];
+
+  const resp = await fetch(url, {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ values: [rowValues] }),
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text();
+    throw new Error(`Failed to update Google Sheet row (${resp.status}): ${errText.slice(0, 300)}`);
+  }
+
+  return { timestamp: actualTs || record.timestamp };
+}
+
+export async function deleteRegistrationFromSheet(config, {
+  rowNumber,
+  expectedTimestamp,
+  expectedFullName,
+}) {
+  const token = await getAccessToken(config);
+  const { title: tabName, gid } = await resolveSheetMeta(config, token);
+  await verifyRowMatches(config, token, tabName, rowNumber, expectedTimestamp, expectedFullName);
+
+  const url = `${SHEETS_API_BASE}/${encodeURIComponent(config.sheetId)}:batchUpdate`;
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      requests: [
+        {
+          deleteDimension: {
+            range: {
+              sheetId: gid,
+              dimension: "ROWS",
+              startIndex: rowNumber - 1,
+              endIndex: rowNumber,
+            },
+          },
+        },
+      ],
+    }),
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text();
+    throw new Error(`Failed to delete Google Sheet row (${resp.status}): ${errText.slice(0, 300)}`);
+  }
+
+  return { deletedRowNumber: rowNumber };
 }

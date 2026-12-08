@@ -287,6 +287,86 @@ test("Admin auth tokens and /api/admin-registrations protect unmasked phone numb
     assert.ok(adminJson.registrations.length > 0);
     assert.match(adminJson.registrations[0].phone, /^\d{3}-\d{3}-\d{4}$/);
     assert.match(adminJson.registrations[0].maskedPhone, /^\d{2}x-xxx-\d{4}$/);
+
+    // 6. Unauthenticated Create / Update / Delete MUST fail with 401
+    for (const method of ["PUT", "DELETE"]) {
+      const r = await fetch(`${base}/api/admin-registrations`, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rowNumber: 2 }),
+      });
+      assert.equal(r.status, 401, `${method} without token must be 401`);
+    }
+
+    // 7. Authenticated Admin CREATE
+    const createResp = await fetch(`${base}/api/admin-registrations`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${loginJson.token}`,
+      },
+      body: JSON.stringify({
+        action: "create",
+        fullName: "น.ส.แอดมิน เพิ่มใหม่",
+        department: "งานบริหารทั่วไป",
+        gender: "หญิง",
+        phone: "085-111-2222",
+        sports: [SPORT_NAMES[0], SPORT_NAMES[3]],
+      }),
+    });
+    assert.equal(createResp.status, 201);
+    const created = await createResp.json();
+    assert.equal(created.ok, true);
+    assert.equal(created.registration.fullName, "น.ส.แอดมิน เพิ่มใหม่");
+    const newRowNum = created.registration.rowNumber;
+    const newTs = created.registration.timestamp;
+
+    // 8. Authenticated Admin UPDATE
+    const updateResp = await fetch(`${base}/api/admin-registrations`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${loginJson.token}`,
+      },
+      body: JSON.stringify({
+        rowNumber: newRowNum,
+        expectedTimestamp: newTs,
+        expectedFullName: "น.ส.แอดมิน เพิ่มใหม่",
+        fullName: "น.ส.แอดมิน แก้ไขแล้ว",
+        department: "แผนกสื่อสารองค์กร",
+        gender: "เพศทางเลือก",
+        phone: "085-999-8888",
+        sports: [SPORT_NAMES[1]],
+      }),
+    });
+    assert.equal(updateResp.status, 200);
+    const updated = await updateResp.json();
+    assert.equal(updated.ok, true);
+    const foundUpdated = updated.registrations.find((r) => r.rowNumber === newRowNum);
+    assert.equal(foundUpdated.fullName, "น.ส.แอดมิน แก้ไขแล้ว");
+    assert.equal(foundUpdated.phone, "085-999-8888");
+    assert.equal(foundUpdated.sports.length, 1);
+
+    // 9. Authenticated Admin DELETE
+    const deleteResp = await fetch(`${base}/api/admin-registrations`, {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${loginJson.token}`,
+      },
+      body: JSON.stringify({
+        rowNumber: newRowNum,
+        expectedTimestamp: newTs,
+        expectedFullName: "น.ส.แอดมิน แก้ไขแล้ว",
+      }),
+    });
+    assert.equal(deleteResp.status, 200);
+    const deleted = await deleteResp.json();
+    assert.equal(deleted.ok, true);
+    assert.equal(
+      deleted.registrations.some((r) => r.rowNumber === newRowNum),
+      false,
+    );
   } finally {
     await new Promise((resolve) => server.close(resolve));
     if (prevAdminPass === undefined) {
