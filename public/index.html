@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>รับสมัครนักกีฬา ฮาเฮ 4 ชนิด • Moonfire Empire (WUH)</title>
+    <meta
+      name="description"
+      content="แบบฟอร์มรับสมัครนักกีฬาฮาเฮ 4 ชนิด ทีมสีแดง Moonfire Empire จักรพรรดินีแห่งจักรวรรดิเปลวเพลิงจันทรา (WUH) พร้อม Dashboard สรุปผลแบบ Realtime"
+    />
+    <meta name="theme-color" content="#C81E3A" />
+
+    <!-- Cute & readable Thai Google Fonts: Mali (headings) + Prompt (UI & tables) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Mali:wght@500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="/styles.css" />
+    <script
+      src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
+      defer
+    ></script>
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <!-- Top Sticky Navigation -->
+    <header class="topbar" id="top">
+      <div class="container topbar-inner">
+        <a href="#top" class="brand" data-nav="home">
+          <span class="brand-flame" aria-hidden="true">🔥</span>
+          <span class="brand-text">
+            <strong>Moonfire Empire</strong>
+            <small>กีฬาฮาเฮ 4 ชนิด • WUH</small>
+          </span>
+        </a>
+
+        <nav class="topbar-nav" aria-label="เมนูหลัก">
+          <button type="button" class="nav-pill is-active" data-nav="register">
+            <span aria-hidden="true">🏅</span> สมัครแข่ง
+          </button>
+          <button type="button" class="nav-pill" data-nav="dashboard">
+            <span aria-hidden="true">📊</span> ดูรายการที่สมัคร
+            <span class="nav-badge" id="nav-count-badge">0</span>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <!-- Demo Mode Banner (auto-hidden when connected to real Google Sheet) -->
+    <div class="demo-banner hidden" id="demo-banner" role="status">
+      <div class="container demo-banner-inner">
+        <span>
+          🧪 <strong>โหมดตัวอย่าง (Demo Mode)</strong> — ยังไม่ได้ตั้งค่า Google Sheet
+          ในระบบ (คุณสามารถทดลองกรอกสมัครและดู Dashboard ได้ทันที และดูวิธีเชื่อมต่อในไฟล์
+          <code>SETUP_GOOGLE_SHEET.md</code>)
+        </span>
+      </div>
+    </div>
+
+    <main>
+      <!-- Hero / Cover Section -->
+      <section class="hero-section">
+        <div class="container hero-grid">
+          <div class="hero-poster-wrap">
+            <figure class="poster-frame">
+              <img
+                src="/assets/cover.webp"
+                alt="ภาพปก จักรพรรดินีแห่งจักรวรรดิ เปลวเพลิงจันทรา (สีแดง) - Moonfire Empire WUH"
+                width="1080"
+                height="1350"
+                fetchpriority="high"
+              />
+            </figure>
+          </div>
+
+          <div class="hero-content">
+            <div class="hero-eyebrow">
+              <span class="pulse-dot" aria-hidden="true"></span>
+              เปิดรับสมัครแล้ววันนี้ • ทีมสีแดง (WUH)
+            </div>
+
+            <h1 class="hero-title">
+              <span class="text-gradient">ขอพลังชาวอาณาจักรแห่งไฟ</span> ❤️‍🔥
+            </h1>
+
+            <div class="hero-callout">
+              <p class="hero-callout-lead">
+                หากคุณมีความสามารถ ได้โปรดโชว์ฝีมือ ลงชื่อแสดงตน เพื่อเป็นตัวแทน
+              </p>
+              <p class="hero-callout-realm">
+                นักกีฬาเฮอา แห่งดินแดนจักรพรรดินีแห่งจักรวรรดิเปลวเพลิง
+                <strong>“จันทราอาณาแห่งไฟ”</strong>
+              </p>
+            </div>
+
+            <p class="hero-subtitle">
+              เปิดรับสมัครกีฬาฮาเฮ 4 ชนิด — เลือกสนุกได้มากกว่า 1 ชนิดกีฬา สมัครง่ายใน 1 นาที
+              พร้อมดูรายชื่อและกราฟแบบ Realtime ทันที!
+            </p>
+
+            <!-- Primary Quick Actions -->
+            <div class="hero-actions">
+              <button type="button" class="btn btn-primary btn-lg" data-nav="register">
+                <span class="btn-icon" aria-hidden="true">✨</span>
+                <span>สมัครแข่งเลย</span>
+              </button>
+              <button type="button" class="btn btn-secondary btn-lg" data-nav="dashboard">
+                <span class="btn-icon" aria-hidden="true">📊</span>
+                <span>ดูรายการที่สมัคร</span>
+              </button>
+            </div>
+
+            <!-- Live Quick Stats Strip -->
+            <div class="hero-stats" aria-label="สรุปยอดผู้สมัครล่าสุด">
+              <div class="hero-stat-item">
+                <span class="hero-stat-label">นักกีฬาสมัครแล้ว</span>
+                <strong class="hero-stat-value" id="hero-athletes">0</strong>
+                <span class="hero-stat-unit">คน</span>
+              </div>
+              <div class="hero-stat-divider" aria-hidden="true"></div>
+              <div class="hero-stat-item">
+                <span class="hero-stat-label">ยอดลงแข่งรวม</span>
+                <strong class="hero-stat-value" id="hero-entries">0</strong>
+                <span class="hero-stat-unit">รายการ</span>
+              </div>
+              <div class="hero-stat-divider" aria-hidden="true"></div>
+              <div class="hero-stat-item">
+                <span class="hero-stat-label">แผนกที่เข้าร่วม</span>
+                <strong class="hero-stat-value" id="hero-depts">0</strong>
+                <span class="hero-stat-unit">แผนก</span>
+              </div>
+            </div>
+
+            <!-- Compact Sports Overview Preview -->
+            <button
+              type="button"
+              class="banner-preview-btn"
+              id="open-banner-modal"
+              aria-label="เปิดดูภาพรวมกีฬาฮาเฮทั้ง 4 ชนิดแบบเต็มจอ"
+            >
+              <img
+                src="/assets/sports-banner.webp"
+                alt="กิจกรรม กีฬาฮาเฮ 4 ชนิด"
+                width="1280"
+                height="720"
+                loading="lazy"
+              />
+              <span class="banner-preview-caption">
+                🔍 คลิกเพื่อดูโปสเตอร์ “กีฬาฮาเฮ 4 ชนิด” ขนาดเต็ม
+              </span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Main Section Switcher Tabs -->
+      <section class="workspace-section">
+        <div class="container">
+          <div class="view-tabs" role="tablist" aria-label="สลับหน้าฟอร์มและแดชบอร์ด">
+            <button
+              type="button"
+              role="tab"
+              id="tab-register"
+              class="view-tab is-active"
+              aria-selected="true"
+              aria-controls="panel-register"
+              data-tab="register"
+            >
+              <span aria-hidden="true">📝</span>
+              <span>แบบฟอร์มสมัครแข่ง</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-dashboard"
+              class="view-tab"
+              aria-selected="false"
+              aria-controls="panel-dashboard"
+              data-tab="dashboard"
+            >
+              <span aria-hidden="true">📈</span>
+              <span>รายการที่สมัคร &amp; Dashboard (Realtime)</span>
+              <span class="tab-pill-count" id="tab-count-badge">0</span>
+            </button>
+          </div>
+
+          <!-- TAB 1: Registration Form -->
+          <div
+            id="panel-register"
+            role="tabpanel"
+            aria-labelledby="tab-register"
+            class="tab-panel is-active"
+          >
+            <div class="card form-card">
+              <div class="section-head">
+                <div>
+                  <span class="section-chip">ขั้นตอนง่ายๆ 2 ส่วน</span>
+                  <h2>ลงทะเบียนนักกีฬา Show Proud ✨</h2>
+                  <p class="section-desc">
+                    กรุณากรอกข้อมูลให้ครบทุกช่อง (<span class="req-star">*</span> บังคับกรอกทุกช่อง)
+                    และเลือกชนิดกีฬาที่ต้องการร่วมสนุกได้มากกว่า 1 รายการ
+                  </p>
+                </div>
+              </div>
+
+              <form id="registration-form" novalidate>
+                <!-- Honeypot field (invisible to humans, catches spam bots) -->
+                <div class="hp-field" aria-hidden="true">
+                  <label for="website">Website</label>
+                  <input
+                    type="text"
+                    id="website"
+                    name="website"
+                    tabindex="-1"
+                    autocomplete="off"
+                  />
+                </div>
+
+                <!-- Part 1: Athlete Details -->
+                <fieldset class="form-group-block">
+                  <legend class="block-title">
+                    <span class="step-num">1</span> ข้อมูลผู้สมัคร
+                  </legend>
+
+                  <div class="form-grid-2">
+                    <div class="field">
+                      <label for="fullName">
+                        ชื่อ - สกุล <span class="req-star" aria-hidden="true">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        id="fullName"
+                        name="fullName"
+                        placeholder="เช่น น.ส.สมหญิง ใจดี"
+                        required
+                        maxlength="120"
+                        autocomplete="name"
+                      />
+                      <p class="field-error" id="err-fullName" role="alert"></p>
+                    </div>
+
+                    <div class="field">
+                      <label for="department">
+                        แผนก / หน่วยงาน <span class="req-star" aria-hidden="true">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        id="department"
+                        name="department"
+                        placeholder="เช่น แผนกการพยาบาลผู้ป่วยนอก"
+                        required
+                        maxlength="120"
+                        autocomplete="organization"
+                      />
+                      <p class="field-error" id="err-department" role="alert"></p>
+                    </div>
+                  </div>
+
+                  <div class="form-grid-2">
+                    <div class="field">
+                      <span class="field-label" id="gender-label">
+                        เพศ <span class="req-star" aria-hidden="true">*</span>
+                      </span>
+                      <div
+                        class="gender-pills"
+                        role="radiogroup"
+                        aria-labelledby="gender-label"
+                      >
+                        <label class="gender-pill">
+                          <input type="radio" name="gender" value="ชาย" required />
+                          <span class="gender-pill-box">
+                            <span aria-hidden="true">🙋‍♂️</span> ชาย
+                          </span>
+                        </label>
+                        <label class="gender-pill">
+                          <input type="radio" name="gender" value="หญิง" required />
+                          <span class="gender-pill-box">
+                            <span aria-hidden="true">🙋‍♀️</span> หญิง
+                          </span>
+                        </label>
+                        <label class="gender-pill">
+                          <input type="radio" name="gender" value="เพศทางเลือก" required />
+                          <span class="gender-pill-box">
+                            <span aria-hidden="true">🌈</span> เพศทางเลือก
+                          </span>
+                        </label>
+                      </div>
+                      <p class="field-error" id="err-gender" role="alert"></p>
+                    </div>
+
+                    <div class="field">
+                      <label for="phone">
+                        เบอร์โทร (ตามตัวคุณได้)
+                        <span class="req-star" aria-hidden="true">*</span>
+                      </label>
+                      <input
+                        type="tel"
+                        id="phone"
+                        name="phone"
+                        inputmode="numeric"
+                        placeholder="เช่น 081-234-5678"
+                        required
+                        maxlength="15"
+                        autocomplete="tel"
+                      />
+                      <p class="field-hint">
+                        🔒 ระบบเก็บเบอร์เต็มไว้สำหรับทีมงานเท่านั้น และซ่อนเป็น
+                        <code>08x-xxx-5678</code> บนหน้าตารางสาธารณะ
+                      </p>
+                      <p class="field-error" id="err-phone" role="alert"></p>
+                    </div>
+                  </div>
+                </fieldset>
+
+                <!-- Part 2: Sport Selection Cards -->
+                <fieldset class="form-group-block">
+                  <legend class="block-title">
+                    <span class="step-num">2</span> คุณจะร่วมสนุกกีฬาใดบ้าง?
+                    <span class="req-star" aria-hidden="true">*</span>
+                  </legend>
+                  <p class="block-subtitle">
+                    โปรดแจ้งประเภทกีฬาที่คุณต้องการ Show Proud —
+                    <strong>1 คนเลือกได้หลายชนิดกีฬา (ไม่จำกัดจำนวน)</strong>
+                  </p>
+
+                  <div class="sports-grid" id="sports-selector">
+                    <!-- Rendered dynamically by app.js with all 4 sport cards -->
+                  </div>
+                  <p class="field-error" id="err-sports" role="alert"></p>
+                </fieldset>
+
+                <!-- Form Error Summary & Submit Bar -->
+                <div class="form-alert hidden" id="form-global-error" role="alert"></div>
+
+                <div class="submit-bar">
+                  <div class="selected-summary" id="selected-sports-summary">
+                    ยังไม่ได้เลือกชนิดกีฬา (เลือกอย่างน้อย 1 รายการ)
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-submit" id="submit-btn">
+                    <span class="submit-text">ยืนยันการสมัครแข่ง 🔥</span>
+                    <span class="submit-spinner hidden" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- TAB 2: Realtime Dashboard -->
+          <div
+            id="panel-dashboard"
+            role="tabpanel"
+            aria-labelledby="tab-dashboard"
+            class="tab-panel"
+          >
+            <!-- Realtime Status Bar -->
+            <div class="dashboard-toolbar card">
+              <div class="live-indicator">
+                <span class="live-dot" id="live-dot" aria-hidden="true"></span>
+                <div>
+                  <strong id="live-status-text">เชื่อมต่อข้อมูลแบบ Realtime</strong>
+                  <p class="live-meta">
+                    อัปเดตล่าสุด: <span id="last-updated">-</span> • รีเฟรชอัตโนมัติทุก 15 วินาที
+                  </p>
+                </div>
+              </div>
+
+              <div class="toolbar-actions">
+                <button type="button" class="btn btn-outline btn-sm" id="refresh-btn">
+                  <span aria-hidden="true">🔄</span> รีเฟรชทันที
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" data-nav="register">
+                  <span aria-hidden="true">➕</span> สมัครเพิ่ม
+                </button>
+              </div>
+            </div>
+
+            <!-- KPI Cards -->
+            <div class="kpi-grid">
+              <article class="card kpi-card kpi-crimson">
+                <div class="kpi-icon" aria-hidden="true">🏃‍♂️</div>
+                <div class="kpi-body">
+                  <span class="kpi-label">ผู้สมัครทั้งหมด</span>
+                  <strong class="kpi-value" id="kpi-athletes">0</strong>
+                  <span class="kpi-sub">คน</span>
+                </div>
+              </article>
+
+              <article class="card kpi-card kpi-gold">
+                <div class="kpi-icon" aria-hidden="true">🎯</div>
+                <div class="kpi-body">
+                  <span class="kpi-label">ยอดลงแข่งรวม</span>
+                  <strong class="kpi-value" id="kpi-entries">0</strong>
+                  <span class="kpi-sub">รายการกีฬา</span>
+                </div>
+              </article>
+
+              <article class="card kpi-card kpi-blue">
+                <div class="kpi-icon" aria-hidden="true">🏆</div>
+                <div class="kpi-body">
+                  <span class="kpi-label">กีฬายอดนิยม</span>
+                  <strong class="kpi-value kpi-value-sm" id="kpi-top-sport">-</strong>
+                  <span class="kpi-sub" id="kpi-top-sport-count">0 คน</span>
+                </div>
+              </article>
+
+              <article class="card kpi-card kpi-green">
+                <div class="kpi-icon" aria-hidden="true">🏥</div>
+                <div class="kpi-body">
+                  <span class="kpi-label">แผนกที่เข้าร่วม</span>
+                  <strong class="kpi-value" id="kpi-departments">0</strong>
+                  <span class="kpi-sub">แผนก</span>
+                </div>
+              </article>
+            </div>
+
+            <!-- Charts Row -->
+            <div class="charts-grid">
+              <article class="card chart-card chart-card-wide">
+                <div class="card-head">
+                  <div>
+                    <h3>จำนวนนักกีฬาแยกตามชนิดกีฬา</h3>
+                    <p class="card-sub">เปรียบเทียบยอดผู้สมัครครบทั้ง 4 ชนิดกีฬาแบบ Realtime</p>
+                  </div>
+                </div>
+                <div class="chart-wrap">
+                  <canvas id="sports-chart" aria-label="กราฟแท่งแสดงจำนวนนักกีฬาแต่ละชนิดกีฬา"></canvas>
+                  <div class="fallback-bars hidden" id="sports-chart-fallback"></div>
+                </div>
+              </article>
+
+              <article class="card chart-card">
+                <div class="card-head">
+                  <div>
+                    <h3>สัดส่วนตามเพศ</h3>
+                    <p class="card-sub">ชาย / หญิง / เพศทางเลือก</p>
+                  </div>
+                </div>
+                <div class="chart-wrap chart-wrap-sm">
+                  <canvas id="gender-chart" aria-label="กราฟโดนัทแสดงสัดส่วนเพศของผู้สมัคร"></canvas>
+                  <div class="fallback-bars hidden" id="gender-chart-fallback"></div>
+                </div>
+                <div class="dept-ranking" id="dept-ranking">
+                  <h4>แผนกที่สมัครมากที่สุด</h4>
+                  <div class="dept-bars" id="dept-bars"></div>
+                </div>
+              </article>
+            </div>
+
+            <!-- Live Registrations Table -->
+            <article class="card table-card">
+              <div class="table-header">
+                <div>
+                  <h3>รายชื่อผู้สมัครทั้งหมด</h3>
+                  <p class="card-sub">
+                    แสดง <strong id="filtered-count">0</strong> จาก
+                    <strong id="total-count">0</strong> รายการ (เรียงจากล่าสุดขึ้นก่อน)
+                  </p>
+                </div>
+
+                <div class="table-controls">
+                  <label class="search-box">
+                    <span class="sr-only">ค้นหาชื่อหรือแผนก</span>
+                    <span class="search-icon" aria-hidden="true">🔎</span>
+                    <input
+                      type="search"
+                      id="search-input"
+                      placeholder="ค้นหาชื่อ หรือ แผนก..."
+                    />
+                  </label>
+
+                  <label class="select-box">
+                    <span class="sr-only">กรองตามเพศ</span>
+                    <select id="gender-filter">
+                      <option value="">เพศ: ทั้งหมด</option>
+                      <option value="ชาย">ชาย</option>
+                      <option value="หญิง">หญิง</option>
+                      <option value="เพศทางเลือก">เพศทางเลือก</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Sport Filter Chips -->
+              <div class="sport-filter-chips" id="sport-filter-chips" role="group" aria-label="กรองตามชนิดกีฬา">
+                <!-- Rendered by app.js -->
+              </div>
+
+              <!-- Table / Responsive Cards -->
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">#</th>
+                      <th scope="col">ชื่อ - สกุล</th>
+                      <th scope="col">แผนก</th>
+                      <th scope="col">เพศ</th>
+                      <th scope="col">เบอร์โทร</th>
+                      <th scope="col">กีฬาที่สมัคร</th>
+                      <th scope="col">เวลาที่สมัคร</th>
+                    </tr>
+                  </thead>
+                  <tbody id="registrations-tbody">
+                    <tr>
+                      <td colspan="7" class="empty-cell">กำลังโหลดข้อมูล...</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <p>
+          <strong>THE EMPRESS OF MOONFIRE EMPIRE (สีแดง)</strong> •
+          โรงพยาบาลศูนย์การแพทย์มหาวิทยาลัยวลัยลักษณ์ (WUH)
+        </p>
+        <p class="footer-sub">
+          ข้อมูลบันทึกอย่างปลอดภัยบน Google Sheets และปกป้องเบอร์โทรตามหลัก PDPA
+        </p>
+      </div>
+    </footer>
+
+    <!-- Success Confirmation Modal -->
+    <div
+      class="modal-backdrop hidden"
+      id="success-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="success-modal-title"
+    >
+      <div class="modal-card">
+        <div class="success-icon" aria-hidden="true">🎉</div>
+        <h2 id="success-modal-title">สมัครแข่งสำเร็จแล้ว!</h2>
+        <p class="modal-subtitle" id="success-modal-subtitle">
+          ยินดีต้อนรับสู่ทัพนักกีฬา Moonfire Empire 🔥
+        </p>
+        <div class="success-summary" id="success-summary-box"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary" id="modal-go-dashboard">
+            📊 ดูรายชื่อและ Dashboard Realtime
+          </button>
+          <button type="button" class="btn btn-outline" id="modal-register-another">
+            สมัครให้เพื่อนเพิ่ม
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sports Banner Lightbox Modal -->
+    <div
+      class="modal-backdrop hidden"
+      id="banner-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="ภาพกิจกรรมกีฬาฮาเฮ 4 ชนิด"
+    >
+      <div class="modal-card modal-lightbox">
+        <button type="button" class="modal-close" id="close-banner-modal" aria-label="ปิดหน้าต่าง">
+          ✕
+        </button>
+        <img
+          src="/assets/sports-banner.webp"
+          alt="กิจกรรม กีฬาฮาเฮ 4 ชนิด ขนาดเต็ม"
+          width="1280"
+          height="720"
+        />
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

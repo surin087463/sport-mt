@@ -1,0 +1,119 @@
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import registrationsHandler from "../netlify/functions/registrations.mjs";
+import { getGoogleConfig } from "../netlify/functions/_lib/sheets.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(__dirname, "..");
+const PUBLIC_DIR = path.join(ROOT_DIR, "public");
+const PORT = Number(process.env.PORT || 8888);
+
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".webp": "image/webp",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+};
+
+function loadDotEnv() {
+  const envPath = path.join(ROOT_DIR, ".env");
+  if (!fs.existsSync(envPath)) return;
+  if (typeof process.loadEnvFile === "function") {
+    process.loadEnvFile(envPath);
+    return;
+  }
+  const content = fs.readFileSync(envPath, "utf8");
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eqIdx = line.indexOf("=");
+    if (eqIdx === -1) continue;
+    const key = line.slice(0, eqIdx).trim();
+    let val = line.slice(eqIdx + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"')) ||
+      (val.startsWith("'") && val.endsWith("'"))
+    ) {
+      val = val.slice(1, -1);
+    }
+    if (!(key in process.env)) {
+      process.env[key] = val;
+    }
+  }
+}
+
+loadDotEnv();
+
+async function handleApi(req, res) {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  const body = chunks.length > 0 ? Buffer.concat(chunks) : undefined;
+
+  const url = `http://localhost:${PORT}${req.url}`;
+  const webRequest = new Request(url, {
+    method: req.method,
+    headers: req.headers,
+    body: req.method === "GET" || req.method === "HEAD" ? undefined : body,
+  });
+
+  const webResponse = await registrationsHandler(webRequest);
+  res.writeHead(webResponse.status, Object.fromEntries(webResponse.headers.entries()));
+  const respBuf = Buffer.from(await webResponse.arrayBuffer());
+  res.end(respBuf);
+}
+
+function serveStatic(req, res) {
+  const reqUrl = new URL(req.url, `http://localhost:${PORT}`);
+  let relPath = decodeURIComponent(reqUrl.pathname);
+  if (relPath === "/") relPath = "/index.html";
+
+  const fullPath = path.resolve(PUBLIC_DIR, `.${relPath}`);
+  if (!fullPath.startsWith(PUBLIC_DIR) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Not Found");
+    return;
+  }
+
+  const ext = path.extname(fullPath).toLowerCase();
+  res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" });
+  fs.createReadStream(fullPath).pipe(res);
+}
+
+export function createDevServer() {
+  return http.createServer(async (req, res) => {
+    try {
+      if (
+        req.url.startsWith("/api/registrations") ||
+        req.url.startsWith("/.netlify/functions/registrations")
+      ) {
+        await handleApi(req, res);
+        return;
+      }
+      serveStatic(req, res);
+    } catch (err) {
+      console.error("[dev-server error]", err);
+      res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: false, error: "Internal Server Error" }));
+    }
+  });
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const server = createDevServer();
+  server.listen(PORT, "127.0.0.1", () => {
+    const mode = getGoogleConfig().configured
+      ? "LIVE (Google Sheets)"
+      : "DEMO (ยังไม่ตั้งค่า .env จริง)";
+    console.log(`🔥 Moonfire Sport Registration running at http://localhost:${PORT}`);
+    console.log(`📊 Mode: ${mode}`);
+  });
+}
