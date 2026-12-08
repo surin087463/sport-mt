@@ -554,8 +554,8 @@ function resetForm() {
 function openSuccessModal(record, mode) {
   el.successSubtitle.textContent =
     mode === "demo"
-      ? "บันทึกในโหมดทดสอบเรียบร้อยแล้ว (ยังไม่ได้เชื่อมต่อ Google Sheet จริง)"
-      : "บันทึกข้อมูลลง Google Sheet เรียบร้อยแล้ว ยินดีต้อนรับสู่ทัพ Moonfire Empire 🔥";
+      ? "บันทึกในโหมดทดสอบเรียบร้อยแล้ว (ยังไม่ได้เชื่อมต่อระบบฐานข้อมูลจริง)"
+      : "บันทึกข้อมูลของคุณเรียบร้อยแล้ว ยินดีต้อนรับสู่ทัพ Moonfire Empire 🔥";
 
   el.successSummaryBox.textContent = "";
   const rows = [
@@ -620,7 +620,7 @@ async function fetchDashboardData({ fresh = false, showToastOnDone = false } = {
     el.liveStatusText.textContent =
       data.mode === "demo"
         ? "โหมดทดสอบ (Demo Realtime)"
-        : "เชื่อมต่อ Google Sheet แบบ Realtime";
+        : "เชื่อมต่อข้อมูลแบบ Realtime";
 
     if (showToastOnDone) showToast("อัปเดตข้อมูลล่าสุดเรียบร้อยแล้ว ✨");
   } catch {
