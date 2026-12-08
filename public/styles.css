@@ -57,16 +57,193 @@ html {
 }
 
 body {
+  position: relative;
   margin: 0;
   overflow-x: clip;
   font-family: var(--font-body);
   color: var(--ink);
-  background:
-    radial-gradient(circle at 12% 8%, rgba(251, 191, 36, 0.14), transparent 38%),
-    radial-gradient(circle at 88% 12%, rgba(200, 30, 58, 0.1), transparent 40%),
-    linear-gradient(180deg, #fff9f5 0%, #fff4ee 55%, #fff9f5 100%);
+  background: linear-gradient(180deg, #fff9f5 0%, #fff2eb 52%, #fff8f2 100%);
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+}
+
+main,
+footer,
+.demo-banner {
+  position: relative;
+  z-index: 1;
+}
+
+/* ==========================================================================
+   Ambient Moonfire Motion Graphics Background (GPU-accelerated, 0 JS)
+   ========================================================================== */
+.bg-motion {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.bg-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(56px);
+  will-change: transform, opacity;
+}
+
+.bg-orb.orb-1 {
+  width: min(560px, 75vw);
+  height: min(560px, 75vw);
+  top: -120px;
+  left: -120px;
+  background: radial-gradient(circle, rgba(251, 191, 36, 0.34) 0%, rgba(249, 115, 22, 0.14) 50%, transparent 72%);
+  animation: orbDrift1 16s ease-in-out infinite alternate;
+}
+
+.bg-orb.orb-2 {
+  width: min(600px, 80vw);
+  height: min(600px, 80vw);
+  top: -80px;
+  right: -160px;
+  background: radial-gradient(circle, rgba(225, 29, 72, 0.2) 0%, rgba(244, 114, 182, 0.11) 48%, transparent 72%);
+  animation: orbDrift2 19s ease-in-out infinite alternate;
+}
+
+.bg-orb.orb-3 {
+  width: min(520px, 78vw);
+  height: min(520px, 78vw);
+  bottom: -180px;
+  left: 32%;
+  background: radial-gradient(circle, rgba(245, 158, 11, 0.22) 0%, rgba(200, 30, 58, 0.12) 48%, transparent 72%);
+  animation: orbDrift3 22s ease-in-out infinite alternate;
+}
+
+@keyframes orbDrift1 {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(70px, 55px, 0) scale(1.12);
+  }
+}
+
+@keyframes orbDrift2 {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1.04);
+  }
+  100% {
+    transform: translate3d(-65px, 75px, 0) scale(0.95);
+  }
+}
+
+@keyframes orbDrift3 {
+  0% {
+    transform: translate3d(-40px, 0, 0) scale(0.96);
+  }
+  100% {
+    transform: translate3d(60px, -55px, 0) scale(1.1);
+  }
+}
+
+.bg-celestial {
+  position: absolute;
+  width: min(660px, 92vw);
+  height: min(660px, 92vw);
+  top: -110px;
+  right: -120px;
+  opacity: 0.72;
+  animation: celestialSpin 56s linear infinite;
+  will-change: transform;
+}
+
+@keyframes celestialSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.bg-ember {
+  position: absolute;
+  bottom: -24px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fef08a 0%, #f59e0b 45%, rgba(225, 29, 72, 0.65) 100%);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.55);
+  opacity: 0;
+  animation: emberRise var(--dur, 14s) linear var(--delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+.bg-ember.e1 { left: 7%;  width: 7px;  height: 7px;  --dur: 13s; --delay: 0s;   --sway: 26px; }
+.bg-ember.e2 { left: 18%; width: 5px;  height: 5px;  --dur: 16s; --delay: -5s;  --sway: -22px; }
+.bg-ember.e3 { left: 31%; width: 9px;  height: 9px;  --dur: 15s; --delay: -9s;  --sway: 30px; }
+.bg-ember.e4 { left: 46%; width: 6px;  height: 6px;  --dur: 18s; --delay: -3s;  --sway: -28px; }
+.bg-ember.e5 { left: 61%; width: 8px;  height: 8px;  --dur: 14s; --delay: -11s; --sway: 22px; }
+.bg-ember.e6 { left: 74%; width: 5px;  height: 5px;  --dur: 17s; --delay: -6s;  --sway: -24px; }
+.bg-ember.e7 { left: 86%; width: 8px;  height: 8px;  --dur: 12s; --delay: -2s;  --sway: 18px; }
+.bg-ember.e8 { left: 93%; width: 6px;  height: 6px;  --dur: 15s; --delay: -8s;  --sway: -20px; }
+
+@keyframes emberRise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.6);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(var(--sway, 24px), -50vh, 0) scale(1);
+    opacity: 0.52;
+  }
+  85% {
+    opacity: 0.28;
+  }
+  100% {
+    transform: translate3d(calc(var(--sway, 24px) * -0.5), -108vh, 0) scale(0.45);
+    opacity: 0;
+  }
+}
+
+.bg-sparkle {
+  position: absolute;
+  font-size: 1.05rem;
+  color: #f59e0b;
+  text-shadow: 0 0 10px rgba(245, 158, 11, 0.45);
+  opacity: 0.2;
+  animation: sparkleTwinkle var(--dur, 4.5s) ease-in-out var(--delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+.bg-sparkle.s1 { top: 14%; left: 11%;  --dur: 4.2s; --delay: 0s;    color: #f59e0b; }
+.bg-sparkle.s2 { top: 26%; right: 9%;  --dur: 5.1s; --delay: -1.6s; color: #e11d48; font-size: 1.25rem; }
+.bg-sparkle.s3 { top: 62%; left: 5%;   --dur: 4.8s; --delay: -2.8s; color: #ea580c; }
+.bg-sparkle.s4 { top: 74%; right: 7%;  --dur: 5.4s; --delay: -0.9s; color: #f59e0b; font-size: 1.2rem; }
+
+@keyframes sparkleTwinkle {
+  0%, 100% {
+    transform: scale(0.75) rotate(0deg);
+    opacity: 0.16;
+  }
+  50% {
+    transform: scale(1.25) rotate(22deg);
+    opacity: 0.65;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bg-orb,
+  .bg-celestial,
+  .bg-ember,
+  .bg-sparkle,
+  .poster-frame::after {
+    animation: none !important;
+  }
+  .bg-ember {
+    display: none;
+  }
 }
 
 img {
@@ -255,11 +432,37 @@ fieldset {
 }
 
 .poster-frame {
+  position: relative;
+  overflow: hidden;
   margin: 0;
   border-radius: var(--radius-lg);
   padding: 8px;
   background: linear-gradient(145deg, #f59e0b, #c81e3a 55%, #fbbf24);
   box-shadow: var(--shadow-lg);
+}
+
+.poster-frame::after {
+  content: "";
+  position: absolute;
+  inset: -40% -120%;
+  background: linear-gradient(
+    115deg,
+    transparent 42%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 58%
+  );
+  transform: translateX(-60%);
+  animation: posterSheen 7.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes posterSheen {
+  0%, 72%, 100% {
+    transform: translateX(-60%);
+  }
+  88% {
+    transform: translateX(65%);
+  }
 }
 
 .poster-frame img {
@@ -609,7 +812,8 @@ fieldset {
 
 /* Generic Card */
 .card {
-  background: var(--surface);
+  background: rgba(255, 255, 255, 0.93);
+  backdrop-filter: blur(8px);
   border: 1.5px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
