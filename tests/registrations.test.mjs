@@ -522,18 +522,29 @@ test("Encoded portal URLs hide admin, survey hides portal link, and third gender
       "index.html must include prominent Next step CTA bar and grouped-by-sport roster container",
     );
 
-    // Verify Staff Portal separates Quota Settings view, adds 4 analytics charts, and groups roster by sport
+    // Verify KPI and Chart cards were removed from both Public Dashboard and Staff Portal, keeping only grouped-by-sport rosters
+    for (const removed of [
+      'class="kpi-grid"',
+      'class="charts-grid"',
+      'id="sports-chart"',
+      'id="gender-chart"',
+      'id="admin-sports-chart"',
+      'id="admin-gender-chart"',
+      'id="admin-sport-gender-chart"',
+      'id="admin-dept-chart"',
+      "chart.js",
+    ]) {
+      assert.equal(indexHtml.includes(removed), false, `index.html must not contain ${removed}`);
+      assert.equal(portalHtml.includes(removed), false, `portal.html must not contain ${removed}`);
+    }
+
+    // Verify Staff Portal separates Quota Settings view and groups roster by sport
     assert.ok(
       portalHtml.includes('id="admin-view-roster"') &&
         portalHtml.includes('id="admin-view-settings"') &&
         portalHtml.includes('id="admin-tab-settings"') &&
-        portalHtml.includes('id="admin-sport-rosters"') &&
-        portalHtml.includes('id="admin-sports-chart"') &&
-        portalHtml.includes('id="admin-gender-chart"') &&
-        portalHtml.includes('id="admin-sport-gender-chart"') &&
-        portalHtml.includes('id="admin-dept-chart"') &&
-        portalHtml.includes("chart.js"),
-      "Staff portal must separate quota settings view, include analytics charts, and group rosters by sport",
+        portalHtml.includes('id="admin-sport-rosters"'),
+      "Staff portal must separate quota settings view and group rosters by sport",
     );
     assert.ok(
       stylesCss.includes(".floating-next-bar {") &&

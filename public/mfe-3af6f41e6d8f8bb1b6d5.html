@@ -17,10 +17,6 @@
 
     <link rel="stylesheet" href="/styles.css" />
     <script
-      src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
-      defer
-    ></script>
-    <script
       src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"
       defer
     ></script>
@@ -111,7 +107,7 @@
             🧪 โหมดตัวอย่าง (Demo Mode) — ยังไม่ได้เชื่อมต่อ Google Sheet จริง
           </div>
 
-          <!-- Separate Navigation Bar: Roster & Analytics vs Quota Settings -->
+          <!-- Separate Navigation Bar: Sport Rosters vs Quota Settings -->
           <div class="admin-view-tabs" role="tablist" aria-label="หน้าจัดการผู้ดูแลระบบ">
             <button
               type="button"
@@ -121,8 +117,8 @@
               role="tab"
               aria-selected="true"
             >
-              <span aria-hidden="true">📊</span>
-              <span>รายชื่อผู้สมัคร &amp; กราฟสรุป</span>
+              <span aria-hidden="true">📋</span>
+              <span>รายชื่อผู้สมัครแยกตามชนิดกีฬา</span>
             </button>
             <button
               type="button"
@@ -138,13 +134,13 @@
             </button>
           </div>
 
-          <!-- PAGE 1: Roster & Charts Analytics View -->
+          <!-- PAGE 1: Grouped-by-Sport Roster View -->
           <div id="admin-view-roster" class="admin-subview">
             <div class="dashboard-toolbar card">
               <div class="live-indicator">
                 <span class="live-dot" id="admin-live-dot" aria-hidden="true"></span>
                 <div>
-                  <strong id="admin-status-text">โหมดผู้ดูแลระบบ (รายชื่อเต็ม + สรุปกราฟ)</strong>
+                  <strong id="admin-status-text">โหมดผู้ดูแลระบบ (รายชื่อแยกตามชนิดกีฬา + เบอร์โทรเต็ม)</strong>
                   <p class="live-meta">
                     อัปเดตล่าสุด: <span id="admin-updated">-</span> • เฉพาะเจ้าหน้าที่ที่ได้รับสิทธิ์เท่านั้น
                   </p>
@@ -173,107 +169,6 @@
                   </button>
                 </div>
               </div>
-            </div>
-
-            <!-- KPI Cards -->
-            <div class="kpi-grid">
-              <article class="card kpi-card kpi-crimson">
-                <div class="kpi-icon" aria-hidden="true">🏃‍♂️</div>
-                <div class="kpi-body">
-                  <span class="kpi-label">ผู้สมัครทั้งหมด</span>
-                  <strong class="kpi-value" id="admin-kpi-athletes">0</strong>
-                  <span class="kpi-sub" id="admin-kpi-gender-sub">ชาย 0 • หญิง 0</span>
-                </div>
-              </article>
-
-              <article class="card kpi-card kpi-gold">
-                <div class="kpi-icon" aria-hidden="true">🎯</div>
-                <div class="kpi-body">
-                  <span class="kpi-label">ยอดลงแข่งรวม</span>
-                  <strong class="kpi-value" id="admin-kpi-entries">0</strong>
-                  <span class="kpi-sub" id="admin-kpi-roles-sub">ตัวจริง 0 • สำรอง 0</span>
-                </div>
-              </article>
-
-              <article class="card kpi-card kpi-blue">
-                <div class="kpi-icon" aria-hidden="true">🏆</div>
-                <div class="kpi-body">
-                  <span class="kpi-label">กีฬายอดนิยม</span>
-                  <strong class="kpi-value kpi-value-sm" id="admin-kpi-top-sport">-</strong>
-                  <span class="kpi-sub" id="admin-kpi-top-count">0 คน</span>
-                </div>
-              </article>
-
-              <article class="card kpi-card kpi-green">
-                <div class="kpi-icon" aria-hidden="true">🏥</div>
-                <div class="kpi-body">
-                  <span class="kpi-label">แผนกที่เข้าร่วม</span>
-                  <strong class="kpi-value" id="admin-kpi-depts">0</strong>
-                  <span class="kpi-sub">แผนก</span>
-                </div>
-              </article>
-            </div>
-
-            <!-- Analytics Charts Row 1: Sports Main vs Reserve + Gender & Dept -->
-            <div class="charts-grid">
-              <article class="card chart-card chart-card-wide">
-                <div class="card-head">
-                  <div>
-                    <h3>จำนวนผู้สมัครแยกตามชนิดกีฬา (ตัวจริง / ตัวสำรอง / คงเหลือ)</h3>
-                    <p class="card-sub">เปรียบเทียบยอดสมัครตัวจริง ตัวสำรอง และที่ว่างคงเหลือของทั้ง 4 ชนิดกีฬา</p>
-                  </div>
-                </div>
-                <div class="chart-wrap">
-                  <canvas id="admin-sports-chart" aria-label="กราฟแท่งแสดงจำนวนตัวจริง ตัวสำรอง และที่ว่างแต่ละชนิดกีฬา"></canvas>
-                  <div class="fallback-bars hidden" id="admin-sports-chart-fallback"></div>
-                </div>
-              </article>
-
-              <article class="card chart-card">
-                <div class="card-head">
-                  <div>
-                    <h3>สัดส่วนตามเพศ</h3>
-                    <p class="card-sub">จำนวนและเปอร์เซ็นต์ผู้สมัคร ชาย / หญิง</p>
-                  </div>
-                </div>
-                <div class="chart-wrap chart-wrap-sm">
-                  <canvas id="admin-gender-chart" aria-label="กราฟโดนัทแสดงสัดส่วนเพศของผู้สมัคร"></canvas>
-                  <div class="fallback-bars hidden" id="admin-gender-chart-fallback"></div>
-                </div>
-                <div class="dept-ranking" id="admin-dept-ranking">
-                  <h4>แผนกที่สมัครมากที่สุด</h4>
-                  <div class="dept-bars" id="admin-dept-bars"></div>
-                </div>
-              </article>
-            </div>
-
-            <!-- Analytics Charts Row 2: Gender per Sport + Department Bar Chart -->
-            <div class="charts-grid admin-charts-row-2">
-              <article class="card chart-card">
-                <div class="card-head">
-                  <div>
-                    <h3>จำนวนผู้สมัครแยกเพศในแต่ละชนิดกีฬา</h3>
-                    <p class="card-sub">เปรียบเทียบผู้สมัคร ชาย และ หญิง ครบทั้ง 4 ชนิดกีฬา</p>
-                  </div>
-                </div>
-                <div class="chart-wrap">
-                  <canvas id="admin-sport-gender-chart" aria-label="กราฟแท่งเปรียบเทียบเพศในแต่ละชนิดกีฬา"></canvas>
-                  <div class="fallback-bars hidden" id="admin-sport-gender-chart-fallback"></div>
-                </div>
-              </article>
-
-              <article class="card chart-card">
-                <div class="card-head">
-                  <div>
-                    <h3>จำนวนผู้สมัครแยกตามแผนก</h3>
-                    <p class="card-sub">อันดับแผนกที่ส่งนักกีฬาเข้าร่วมมากที่สุด (Top 8)</p>
-                  </div>
-                </div>
-                <div class="chart-wrap">
-                  <canvas id="admin-dept-chart" aria-label="กราฟแท่งแนวนอนแสดงจำนวนผู้สมัครแต่ละแผนก"></canvas>
-                  <div class="fallback-bars hidden" id="admin-dept-chart-fallback"></div>
-                </div>
-              </article>
             </div>
 
             <!-- Full Phone Registrations Grouped by Sport (Earliest First) -->

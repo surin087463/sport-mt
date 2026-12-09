@@ -19,10 +19,6 @@
     />
 
     <link rel="stylesheet" href="/styles.css" />
-    <script
-      src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
-      defer
-    ></script>
     <script type="module" src="/app.js"></script>
   </head>
   <body>
@@ -162,7 +158,7 @@
 
                 <p class="hero-subtitle hero-stagger-4">
                   เปิดรับสมัครกีฬาฮาเฮ 4 ชนิด (ครบทั้งตัวจริงและตัวสำรอง) — เลือกสนุกได้มากกว่า 1 ชนิดกีฬาตามโควต้าที่เปิดรับ
-                  สมัครง่ายใน 1 นาที พร้อมดูรายชื่อและกราฟแบบ Realtime ทันที!
+                  สมัครง่ายใน 1 นาที พร้อมดูรายชื่อแยกตามชนิดกีฬาแบบ Realtime ทันที!
                 </p>
 
                 <!-- Primary Quick Actions -->
@@ -477,78 +473,6 @@
               </div>
             </div>
 
-            <!-- KPI Cards -->
-            <div class="kpi-grid">
-              <article class="card kpi-card kpi-crimson">
-                <div class="kpi-icon" aria-hidden="true">🏃‍♂️</div>
-                <div class="kpi-body">
-                  <span class="kpi-label">ผู้สมัครทั้งหมด</span>
-                  <strong class="kpi-value" id="kpi-athletes">0</strong>
-                  <span class="kpi-sub">คน</span>
-                </div>
-              </article>
-
-              <article class="card kpi-card kpi-gold">
-                <div class="kpi-icon" aria-hidden="true">🎯</div>
-                <div class="kpi-body">
-                  <span class="kpi-label">ยอดลงแข่งรวม</span>
-                  <strong class="kpi-value" id="kpi-entries">0</strong>
-                  <span class="kpi-sub">รายการกีฬา</span>
-                </div>
-              </article>
-
-              <article class="card kpi-card kpi-blue">
-                <div class="kpi-icon" aria-hidden="true">🏆</div>
-                <div class="kpi-body">
-                  <span class="kpi-label">กีฬายอดนิยม</span>
-                  <strong class="kpi-value kpi-value-sm" id="kpi-top-sport">-</strong>
-                  <span class="kpi-sub" id="kpi-top-sport-count">0 คน</span>
-                </div>
-              </article>
-
-              <article class="card kpi-card kpi-green">
-                <div class="kpi-icon" aria-hidden="true">🏥</div>
-                <div class="kpi-body">
-                  <span class="kpi-label">แผนกที่เข้าร่วม</span>
-                  <strong class="kpi-value" id="kpi-departments">0</strong>
-                  <span class="kpi-sub">แผนก</span>
-                </div>
-              </article>
-            </div>
-
-            <!-- Charts Row -->
-            <div class="charts-grid">
-              <article class="card chart-card chart-card-wide">
-                <div class="card-head">
-                  <div>
-                    <h3>จำนวนนักกีฬาแยกตามชนิดกีฬา</h3>
-                    <p class="card-sub">เปรียบเทียบยอดผู้สมัครตัวจริงและตัวสำรองครบทั้ง 4 ชนิดกีฬาแบบ Realtime</p>
-                  </div>
-                </div>
-                <div class="chart-wrap">
-                  <canvas id="sports-chart" aria-label="กราฟแท่งแสดงจำนวนนักกีฬาแต่ละชนิดกีฬา"></canvas>
-                  <div class="fallback-bars hidden" id="sports-chart-fallback"></div>
-                </div>
-              </article>
-
-              <article class="card chart-card">
-                <div class="card-head">
-                  <div>
-                    <h3>สัดส่วนตามเพศ</h3>
-                    <p class="card-sub">ชาย / หญิง</p>
-                  </div>
-                </div>
-                <div class="chart-wrap chart-wrap-sm">
-                  <canvas id="gender-chart" aria-label="กราฟโดนัทแสดงสัดส่วนเพศของผู้สมัคร"></canvas>
-                  <div class="fallback-bars hidden" id="gender-chart-fallback"></div>
-                </div>
-                <div class="dept-ranking" id="dept-ranking">
-                  <h4>แผนกที่สมัครมากที่สุด</h4>
-                  <div class="dept-bars" id="dept-bars"></div>
-                </div>
-              </article>
-            </div>
-
             <!-- Live Registrations Grouped by Sport (Chronological: Earliest First) -->
             <article class="card table-card">
               <div class="table-header">
@@ -636,7 +560,7 @@
         <div class="success-summary" id="success-summary-box"></div>
         <div class="modal-actions">
           <button type="button" class="btn btn-primary" id="modal-go-dashboard">
-            📊 ดูรายชื่อและ Dashboard Realtime
+            📋 ดูรายชื่อผู้สมัครแยกตามชนิดกีฬา
           </button>
           <button type="button" class="btn btn-outline" id="modal-register-another">
             สมัครให้เพื่อนเพิ่ม

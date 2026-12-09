@@ -121,8 +121,6 @@ const state = {
   highlightedId: null,
   isFetching: false,
   pollTimer: null,
-  sportsChart: null,
-  genderChart: null,
 };
 
 // DOM References
@@ -164,18 +162,6 @@ const el = {
   liveStatusText: document.getElementById("live-status-text"),
   lastUpdated: document.getElementById("last-updated"),
   refreshBtn: document.getElementById("refresh-btn"),
-
-  kpiAthletes: document.getElementById("kpi-athletes"),
-  kpiEntries: document.getElementById("kpi-entries"),
-  kpiTopSport: document.getElementById("kpi-top-sport"),
-  kpiTopSportCount: document.getElementById("kpi-top-sport-count"),
-  kpiDepartments: document.getElementById("kpi-departments"),
-
-  sportsChartCanvas: document.getElementById("sports-chart"),
-  sportsChartFallback: document.getElementById("sports-chart-fallback"),
-  genderChartCanvas: document.getElementById("gender-chart"),
-  genderChartFallback: document.getElementById("gender-chart-fallback"),
-  deptBars: document.getElementById("dept-bars"),
 
   filteredCount: document.getElementById("filtered-count"),
   totalCount: document.getElementById("total-count"),
@@ -792,14 +778,6 @@ function switchTab(tabName, { scrollIntoView = false } = {}) {
   document.querySelectorAll(".topbar-nav .nav-pill").forEach((pill) => {
     pill.classList.toggle("is-active", pill.getAttribute("data-nav") === state.activeTab);
   });
-
-  if (!isRegister) {
-    requestAnimationFrame(() => {
-      renderCharts();
-      state.sportsChart?.resize();
-      state.genderChart?.resize();
-    });
-  }
 
   updateFloatingNextBar();
 
@@ -1945,29 +1923,16 @@ function setAnimatedStat(node, value) {
 }
 
 // ============================================================================
-// Dashboard Rendering (KPIs, Charts, Dept Ranking, Filterable Table)
+// Dashboard Rendering (Grouped-by-Sport Rosters & Hero Live Counters)
 // ============================================================================
 function renderAllDashboardViews() {
   const s = state.summary;
 
-  // Counters across nav, hero, and KPIs
+  // Counters across nav and hero strip
   el.navCountBadge.textContent = String(s.totalAthletes);
   setAnimatedStat(el.heroAthletes, s.totalAthletes);
   setAnimatedStat(el.heroEntries, s.totalSportEntries);
   setAnimatedStat(el.heroDepts, s.totalDepartments);
-
-  setAnimatedStat(el.kpiAthletes, s.totalAthletes);
-  setAnimatedStat(el.kpiEntries, s.totalSportEntries);
-  setAnimatedStat(el.kpiDepartments, s.totalDepartments);
-
-  if (s.topSport) {
-    const info = SPORT_BY_NAME.get(s.topSport);
-    el.kpiTopSport.textContent = info ? info.shortName : s.topSport;
-    el.kpiTopSportCount.textContent = `${s.topSportCount} คน`;
-  } else {
-    el.kpiTopSport.textContent = "-";
-    el.kpiTopSportCount.textContent = "ยังไม่มีผู้สมัคร";
-  }
 
   el.lastUpdated.textContent = state.updatedAt;
 
@@ -1976,272 +1941,7 @@ function renderAllDashboardViews() {
   updateSportCardQuotaUI({ autoDeselectUnavailable: true, notifyOnDeselect: false });
 
   renderSportFilterChips();
-  renderCharts();
-  renderDepartmentRanking();
   renderTable();
-}
-
-function renderCharts() {
-  if (state.activeTab !== "dashboard") return;
-
-  const s = state.summary;
-  const sportLabels = SPORTS.map((sp) => sp.shortName);
-  const sportData = SPORTS.map((sp) => s.sportCounts[sp.name] || 0);
-  const mainData = SPORTS.map((sp, i) => state.quotaStatus?.[sp.id]?.mainUsedTotal ?? sportData[i]);
-  const reserveData = SPORTS.map((sp) => state.quotaStatus?.[sp.id]?.reserveUsedTotal ?? 0);
-  const sportColors = SPORTS.map((sp) => sp.accent);
-
-  const genderLabels = GENDERS;
-  const genderData = GENDERS.map((g) => s.genderCounts[g] || 0);
-  const genderColors = ["#3B82F6", "#EC4899"];
-
-  if (typeof window.Chart !== "function") {
-    renderFallbackBars(
-      el.sportsChartCanvas,
-      el.sportsChartFallback,
-      SPORTS.map((sp, i) => ({
-        label: `${sp.shortName} (จริง ${mainData[i]} • สำรอง ${reserveData[i]})`,
-        value: sportData[i],
-        color: sp.accent,
-      })),
-    );
-    renderFallbackBars(
-      el.genderChartCanvas,
-      el.genderChartFallback,
-      genderLabels.map((g, i) => ({ label: g, value: genderData[i], color: genderColors[i] })),
-    );
-    return;
-  }
-
-  el.sportsChartCanvas.classList.remove("hidden");
-  el.sportsChartFallback.classList.add("hidden");
-  el.genderChartCanvas.classList.remove("hidden");
-  el.genderChartFallback.classList.add("hidden");
-
-  // 1. Sports Stacked Bar Chart (Main vs Reserve)
-  if (state.sportsChart) {
-    state.sportsChart.data.datasets[0].data = mainData;
-    state.sportsChart.data.datasets[1].data = reserveData;
-    state.sportsChart.update("none");
-  } else {
-    state.sportsChart = new window.Chart(el.sportsChartCanvas, {
-      type: "bar",
-      data: {
-        labels: sportLabels,
-        datasets: [
-          {
-            label: "ตัวจริง (คน)",
-            data: mainData,
-            backgroundColor: sportColors,
-            borderRadius: 10,
-            borderSkipped: false,
-            maxBarThickness: 58,
-          },
-          {
-            label: "ตัวสำรอง (คน)",
-            data: reserveData,
-            backgroundColor: "#F59E0B",
-            borderRadius: 10,
-            borderSkipped: false,
-            maxBarThickness: 58,
-          },
-        ],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: {
-            display: true,
-            position: "top",
-            align: "end",
-            labels: {
-              usePointStyle: true,
-              boxWidth: 10,
-              font: { family: "Prompt", size: 12 },
-              color: "#2B181C",
-            },
-          },
-          tooltip: {
-            backgroundColor: "#2B181C",
-            titleFont: { family: "Prompt", size: 13 },
-            bodyFont: { family: "Prompt", size: 13 },
-            callbacks: {
-              title(items) {
-                const idx = items[0]?.dataIndex ?? 0;
-                return SPORTS[idx]?.name || "";
-              },
-              label(ctx) {
-                const sp = SPORTS[ctx.dataIndex];
-                const st = sp ? state.quotaStatus?.[sp.id] : null;
-                if (ctx.datasetIndex === 0) {
-                  return st
-                    ? ` ตัวจริง: ${st.mainUsedTotal}/${st.mainCapacity} คน`
-                    : ` ตัวจริง: ${ctx.parsed.y} คน`;
-                }
-                return st
-                  ? ` ตัวสำรอง: ${st.reserveUsedTotal}/${st.reserveCapacity} คน`
-                  : ` ตัวสำรอง: ${ctx.parsed.y} คน`;
-              },
-              afterBody(items) {
-                const idx = items[0]?.dataIndex ?? 0;
-                const sp = SPORTS[idx];
-                const st = sp ? state.quotaStatus?.[sp.id] : null;
-                if (st && st.capacity > 0) {
-                  return ` รวมทั้งหมด: ${st.usedTotal}/${st.capacity} คน (ว่าง ${st.remainingTotal} ที่)`;
-                }
-                return "";
-              },
-            },
-          },
-        },
-        scales: {
-          y: {
-            stacked: true,
-            beginAtZero: true,
-            ticks: {
-              stepSize: 1,
-              precision: 0,
-              font: { family: "Prompt", size: 12 },
-              color: "#6E5358",
-            },
-            grid: { color: "rgba(240, 220, 210, 0.7)" },
-          },
-          x: {
-            stacked: true,
-            ticks: {
-              font: { family: "Mali", size: 13, weight: "600" },
-              color: "#2B181C",
-            },
-            grid: { display: false },
-          },
-        },
-      },
-    });
-  }
-
-  // 2. Gender Doughnut Chart
-  if (state.genderChart) {
-    state.genderChart.data.datasets[0].data = genderData;
-    state.genderChart.update("none");
-  } else {
-    state.genderChart = new window.Chart(el.genderChartCanvas, {
-      type: "doughnut",
-      data: {
-        labels: genderLabels,
-        datasets: [
-          {
-            data: genderData,
-            backgroundColor: genderColors,
-            borderColor: "#FFFFFF",
-            borderWidth: 3,
-            hoverOffset: 6,
-          },
-        ],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        cutout: "62%",
-        plugins: {
-          legend: {
-            position: "bottom",
-            labels: {
-              usePointStyle: true,
-              padding: 14,
-              font: { family: "Prompt", size: 12 },
-              color: "#2B181C",
-            },
-          },
-          tooltip: {
-            backgroundColor: "#2B181C",
-            bodyFont: { family: "Prompt", size: 13 },
-            callbacks: {
-              label(ctx) {
-                const total = genderData.reduce((a, b) => a + b, 0) || 1;
-                const pct = Math.round((ctx.parsed / total) * 100);
-                return ` ${ctx.label}: ${ctx.parsed} คน (${pct}%)`;
-              },
-            },
-          },
-        },
-      },
-    });
-  }
-}
-
-function renderFallbackBars(canvasEl, containerEl, items) {
-  canvasEl.classList.add("hidden");
-  containerEl.classList.remove("hidden");
-  containerEl.textContent = "";
-
-  const maxVal = Math.max(1, ...items.map((it) => it.value));
-  for (const item of items) {
-    const row = document.createElement("div");
-    row.className = "fb-row";
-
-    const head = document.createElement("div");
-    head.className = "fb-row-head";
-    const lbl = document.createElement("span");
-    lbl.textContent = item.label;
-    const val = document.createElement("strong");
-    val.textContent = `${item.value} คน`;
-    head.append(lbl, val);
-
-    const track = document.createElement("div");
-    track.className = "fb-track";
-    const fill = document.createElement("div");
-    fill.className = "fb-fill";
-    fill.style.width = `${Math.round((item.value / maxVal) * 100)}%`;
-    fill.style.background = item.color;
-    track.appendChild(fill);
-
-    row.append(head, track);
-    containerEl.appendChild(row);
-  }
-}
-
-function renderDepartmentRanking() {
-  el.deptBars.textContent = "";
-  const list = state.summary.topDepartments || [];
-
-  if (list.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "card-sub";
-    empty.textContent = "ยังไม่มีข้อมูลแผนก";
-    el.deptBars.appendChild(empty);
-    return;
-  }
-
-  const maxCount = Math.max(1, list[0].count);
-  for (const item of list.slice(0, 5)) {
-    const row = document.createElement("div");
-    row.className = "dept-bar-item";
-
-    const top = document.createElement("div");
-    top.className = "dept-bar-top";
-
-    const name = document.createElement("span");
-    name.className = "dept-bar-name";
-    name.textContent = item.name;
-    name.title = item.name;
-
-    const count = document.createElement("span");
-    count.className = "dept-bar-count";
-    count.textContent = `${item.count} คน`;
-
-    top.append(name, count);
-
-    const track = document.createElement("div");
-    track.className = "dept-bar-track";
-    const fill = document.createElement("div");
-    fill.className = "dept-bar-fill";
-    fill.style.width = `${Math.round((item.count / maxCount) * 100)}%`;
-    track.appendChild(fill);
-
-    row.append(top, track);
-    el.deptBars.appendChild(row);
-  }
 }
 
 function renderSportFilterChips() {
