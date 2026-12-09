@@ -215,6 +215,23 @@
 
               <div class="sport-filter-chips" id="admin-sport-chips" role="group"></div>
 
+              <div class="admin-bulk-bar" id="admin-bulk-bar" role="region" aria-label="เลือกหลายรายการเพื่อลบ">
+                <div class="admin-bulk-left">
+                  <button type="button" class="btn btn-outline btn-sm" id="admin-select-all-btn">
+                    ☑️ เลือกทั้งหมดที่แสดง
+                  </button>
+                  <span class="admin-bulk-count" id="admin-selected-count">เลือกแล้ว 0 คน</span>
+                </div>
+                <div class="admin-bulk-actions">
+                  <button type="button" class="btn btn-outline btn-sm hidden" id="admin-clear-selection-btn">
+                    ล้างการเลือก
+                  </button>
+                  <button type="button" class="btn btn-danger btn-sm" id="admin-bulk-delete-btn" disabled>
+                    🗑️ ลบที่เลือก (0)
+                  </button>
+                </div>
+              </div>
+
               <div class="sport-rosters-stack" id="admin-sport-rosters">
                 <div class="empty-cell">กำลังโหลดข้อมูล...</div>
               </div>
@@ -379,7 +396,7 @@
       <div class="modal-card">
         <div class="success-icon" aria-hidden="true">🗑️</div>
         <h2 id="admin-delete-title">ยืนยันการลบรายชื่อ?</h2>
-        <p class="modal-subtitle">
+        <p class="modal-subtitle" id="admin-delete-subtitle">
           การลบจะมีผลทันทีและไม่สามารถกู้คืนอัตโนมัติได้
         </p>
         <div class="success-summary" id="admin-delete-summary"></div>

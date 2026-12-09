@@ -106,7 +106,8 @@ const state = {
   filterRole: "",
   searchQuery: "",
   editingRecord: null,
-  deletingRecord: null,
+  deletingRecords: [],
+  selectedRowNumbers: new Set(),
   crudSportChoices: {},
 };
 
@@ -149,6 +150,11 @@ const el = {
   genderFilter: document.getElementById("admin-gender-filter"),
   roleFilter: document.getElementById("admin-role-filter"),
   sportChips: document.getElementById("admin-sport-chips"),
+  bulkBar: document.getElementById("admin-bulk-bar"),
+  selectAllBtn: document.getElementById("admin-select-all-btn"),
+  selectedCount: document.getElementById("admin-selected-count"),
+  clearSelectionBtn: document.getElementById("admin-clear-selection-btn"),
+  bulkDeleteBtn: document.getElementById("admin-bulk-delete-btn"),
   sportRosters: document.getElementById("admin-sport-rosters"),
 
   editModal: document.getElementById("admin-edit-modal"),
@@ -165,6 +171,8 @@ const el = {
   crudSubmitBtn: document.getElementById("crud-submit-btn"),
 
   deleteModal: document.getElementById("admin-delete-modal"),
+  deleteTitle: document.getElementById("admin-delete-title"),
+  deleteSubtitle: document.getElementById("admin-delete-subtitle"),
   deleteSummary: document.getElementById("admin-delete-summary"),
   deleteError: document.getElementById("delete-error"),
   cancelDeleteModal: document.getElementById("cancel-delete-modal"),
@@ -287,6 +295,19 @@ function bindEvents() {
     });
   }
 
+  if (el.selectAllBtn) {
+    el.selectAllBtn.addEventListener("click", handleToggleSelectAllVisible);
+  }
+  if (el.clearSelectionBtn) {
+    el.clearSelectionBtn.addEventListener("click", () => {
+      state.selectedRowNumbers.clear();
+      syncBulkSelectionUI();
+    });
+  }
+  if (el.bulkDeleteBtn) {
+    el.bulkDeleteBtn.addEventListener("click", handleOpenBulkDelete);
+  }
+
   el.crudPhone.addEventListener("input", () => {
     const digits = el.crudPhone.value.replace(/[^\d]/g, "").slice(0, 10);
     if (digits.length > 6) {
@@ -360,6 +381,14 @@ function showDashboardView() {
 
 function applyPortalPayload(data, { preserveOtherDraftsForSportId = null } = {}) {
   state.registrations = Array.isArray(data.registrations) ? data.registrations : [];
+  if (!preserveOtherDraftsForSportId) {
+    state.selectedRowNumbers.clear();
+  } else {
+    const validRows = new Set(state.registrations.map((r) => r.rowNumber));
+    for (const rowNum of [...state.selectedRowNumbers]) {
+      if (!validRows.has(rowNum)) state.selectedRowNumbers.delete(rowNum);
+    }
+  }
   state.summary = data.summary || state.summary;
   if (data.quotas && typeof data.quotas === "object") {
     state.quotas = structuredClone(data.quotas);
@@ -433,18 +462,22 @@ async function handleLogin(e) {
 function handleLogout() {
   state.token = "";
   state.registrations = [];
+  state.selectedRowNumbers.clear();
   sessionStorage.removeItem(TOKEN_STORAGE_KEY);
   closeEditModal();
   closeDeleteModal();
+  syncBulkSelectionUI();
   showLoginView();
   showToast("ออกจากระบบเรียบร้อยแล้ว");
 }
 
 function handleUnauthorized(silent = false) {
   state.token = "";
+  state.selectedRowNumbers.clear();
   sessionStorage.removeItem(TOKEN_STORAGE_KEY);
   closeEditModal();
   closeDeleteModal();
+  syncBulkSelectionUI();
   showLoginView(silent ? "" : "เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง");
 }
 
@@ -1247,53 +1280,206 @@ function showCrudError(msg) {
   el.crudError.classList.remove("hidden");
 }
 
-function openDeleteModal(record) {
-  state.deletingRecord = record;
+function getVisibleUniqueRowNumbers() {
+  return [...new Set(getFilteredRegistrations().map((reg) => reg.rowNumber))];
+}
+
+function handleToggleSelectAllVisible() {
+  const visibleRows = getVisibleUniqueRowNumbers();
+  if (visibleRows.length === 0) return;
+  const allSelected = visibleRows.every((rowNum) => state.selectedRowNumbers.has(rowNum));
+  if (allSelected) {
+    for (const rowNum of visibleRows) state.selectedRowNumbers.delete(rowNum);
+  } else {
+    for (const rowNum of visibleRows) state.selectedRowNumbers.add(rowNum);
+  }
+  syncBulkSelectionUI();
+}
+
+function handleOpenBulkDelete() {
+  if (state.selectedRowNumbers.size === 0) return;
+  // Chronological order so the preview list reads top-to-bottom naturally
+  const selected = [...state.registrations]
+    .reverse()
+    .filter((reg) => state.selectedRowNumbers.has(reg.rowNumber));
+  if (selected.length === 0) {
+    state.selectedRowNumbers.clear();
+    syncBulkSelectionUI();
+    return;
+  }
+  openDeleteModal(selected);
+}
+
+function syncBulkSelectionUI() {
+  const selectedCount = state.selectedRowNumbers.size;
+  const visibleRows = getVisibleUniqueRowNumbers();
+  const visibleSelectedCount = visibleRows.filter((rowNum) => state.selectedRowNumbers.has(rowNum)).length;
+  const allVisibleSelected = visibleRows.length > 0 && visibleSelectedCount === visibleRows.length;
+
+  if (el.bulkBar) {
+    el.bulkBar.classList.toggle("has-selection", selectedCount > 0);
+  }
+  if (el.selectedCount) {
+    el.selectedCount.textContent =
+      selectedCount > 0 ? `เลือกแล้ว ${selectedCount} คน` : "ยังไม่ได้เลือกรายการ";
+  }
+  if (el.selectAllBtn) {
+    el.selectAllBtn.disabled = visibleRows.length === 0;
+    el.selectAllBtn.textContent = allVisibleSelected
+      ? `☑ ยกเลิกเลือกทั้งหมด (${visibleRows.length})`
+      : `☑️ เลือกทั้งหมดที่แสดง (${visibleRows.length})`;
+  }
+  if (el.clearSelectionBtn) {
+    el.clearSelectionBtn.classList.toggle("hidden", selectedCount === 0);
+  }
+  if (el.bulkDeleteBtn) {
+    el.bulkDeleteBtn.disabled = selectedCount === 0;
+    el.bulkDeleteBtn.textContent = `🗑️ ลบที่เลือก (${selectedCount})`;
+  }
+
+  if (!el.sportRosters) return;
+
+  // Sync every row checkbox & selected row highlight across all sport tables
+  el.sportRosters.querySelectorAll("input.row-select-cb").forEach((cb) => {
+    const rowNum = Number(cb.dataset.rowNumber);
+    const checked = state.selectedRowNumbers.has(rowNum);
+    cb.checked = checked;
+    const tr = cb.closest("tr");
+    if (tr) tr.classList.toggle("is-row-selected", checked);
+  });
+
+  // Sync every per-sport header checkbox & mobile select-all pill
+  el.sportRosters.querySelectorAll(".sport-roster-card").forEach((card) => {
+    const rowCbs = [...card.querySelectorAll("input.row-select-cb")];
+    const uniqueSportRows = [...new Set(rowCbs.map((cb) => Number(cb.dataset.rowNumber)))];
+    const checkedSportCount = uniqueSportRows.filter((n) => state.selectedRowNumbers.has(n)).length;
+    const allChecked = uniqueSportRows.length > 0 && checkedSportCount === uniqueSportRows.length;
+    const someChecked = checkedSportCount > 0 && !allChecked;
+
+    card.querySelectorAll("input.sport-select-all-cb").forEach((headCb) => {
+      headCb.checked = allChecked;
+      headCb.indeterminate = someChecked;
+      headCb.disabled = uniqueSportRows.length === 0;
+    });
+    const pill = card.querySelector(".sport-select-pill");
+    if (pill) {
+      pill.classList.toggle("is-active", allChecked || someChecked);
+    }
+  });
+}
+
+function openDeleteModal(target) {
+  const list = Array.isArray(target) ? target : target ? [target] : [];
+  const uniqueMap = new Map();
+  for (const item of list) {
+    if (item && Number.isInteger(item.rowNumber) && !uniqueMap.has(item.rowNumber)) {
+      uniqueMap.set(item.rowNumber, item);
+    }
+  }
+  const records = [...uniqueMap.values()];
+  if (records.length === 0) return;
+
+  state.deletingRecords = records;
   el.deleteError.classList.add("hidden");
   el.deleteSummary.textContent = "";
 
-  const rows = [
-    ["ชื่อ - สกุล", record.fullName],
-    ["แผนก", record.department],
-    ["เบอร์โทร", record.phone],
-    ["กีฬาที่สมัคร", (record.sports || []).map((s) => SPORT_BY_NAME.get(s)?.shortName || s).join(", ")],
-  ];
-  for (const [k, v] of rows) {
-    const div = document.createElement("div");
-    const strong = document.createElement("strong");
-    strong.textContent = `${k}: `;
-    div.append(strong, document.createTextNode(v || "-"));
-    el.deleteSummary.appendChild(div);
+  const isBulk = records.length > 1;
+  if (el.deleteTitle) {
+    el.deleteTitle.textContent = isBulk
+      ? `ยืนยันการลบรายชื่อ ${records.length} คน?`
+      : "ยืนยันการลบรายชื่อ?";
+  }
+  if (el.deleteSubtitle) {
+    el.deleteSubtitle.textContent = isBulk
+      ? "การลบจะมีผลทันที ไม่สามารถกู้คืนอัตโนมัติได้ และจะลบทุกชนิดกีฬาของบุคคลที่เลือก"
+      : "การลบจะมีผลทันทีและไม่สามารถกู้คืนอัตโนมัติได้";
+  }
+  el.confirmDeleteBtn.textContent = isBulk
+    ? `🗑️ ยืนยันลบทั้งหมด (${records.length} คน)`
+    : "🗑️ ยืนยันลบรายชื่อ";
+
+  if (!isBulk) {
+    const record = records[0];
+    const rows = [
+      ["ชื่อ - สกุล", record.fullName],
+      ["แผนก", record.department],
+      ["เบอร์โทร", record.phone],
+      ["กีฬาที่สมัคร", (record.sports || []).map((s) => SPORT_BY_NAME.get(s)?.shortName || s).join(", ")],
+    ];
+    for (const [k, v] of rows) {
+      const div = document.createElement("div");
+      const strong = document.createElement("strong");
+      strong.textContent = `${k}: `;
+      div.append(strong, document.createTextNode(v || "-"));
+      el.deleteSummary.appendChild(div);
+    }
+  } else {
+    const listWrap = document.createElement("ol");
+    listWrap.className = "bulk-delete-list";
+    let hasMultiSport = false;
+    for (const rec of records) {
+      const sportCount = (rec.sports || []).length;
+      if (sportCount > 1) hasMultiSport = true;
+      const li = document.createElement("li");
+      const nameStrong = document.createElement("strong");
+      nameStrong.textContent = rec.fullName || "-";
+      const meta = document.createElement("small");
+      meta.textContent = ` (${rec.department || "-"} • ลง ${sportCount} กีฬา)`;
+      li.append(nameStrong, meta);
+      listWrap.appendChild(li);
+    }
+    el.deleteSummary.appendChild(listWrap);
+
+    if (hasMultiSport) {
+      const note = document.createElement("p");
+      note.className = "bulk-delete-note";
+      note.textContent =
+        "⚠️ หมายเหตุ: บางรายชื่อลงสมัครมากกว่า 1 ชนิดกีฬา การลบจะลบข้อมูลทุกชนิดกีฬาของบุคคลนั้นออกทั้งหมด";
+      el.deleteSummary.appendChild(note);
+    }
   }
 
   el.deleteModal.classList.remove("hidden");
 }
 
 function closeDeleteModal() {
-  state.deletingRecord = null;
+  state.deletingRecords = [];
   el.deleteModal.classList.add("hidden");
 }
 
 async function handleConfirmDelete() {
-  const rec = state.deletingRecord;
-  if (!rec) return;
+  const records = state.deletingRecords;
+  if (!records || records.length === 0) return;
 
+  const isBulk = records.length > 1;
   el.deleteError.classList.add("hidden");
   el.confirmDeleteBtn.disabled = true;
-  el.confirmDeleteBtn.textContent = "กำลังลบข้อมูล...";
+  el.confirmDeleteBtn.textContent = isBulk
+    ? `กำลังลบ ${records.length} รายการ...`
+    : "กำลังลบข้อมูล...";
 
   try {
+    const payload = isBulk
+      ? {
+          items: records.map((rec) => ({
+            rowNumber: rec.rowNumber,
+            expectedTimestamp: rec.timestamp,
+            expectedFullName: rec.fullName,
+          })),
+        }
+      : {
+          rowNumber: records[0].rowNumber,
+          expectedTimestamp: records[0].timestamp,
+          expectedFullName: records[0].fullName,
+        };
+
     const resp = await fetch(PORTAL_API_URL, {
       method: "DELETE",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${state.token}`,
       },
-      body: JSON.stringify({
-        rowNumber: rec.rowNumber,
-        expectedTimestamp: rec.timestamp,
-        expectedFullName: rec.fullName,
-      }),
+      body: JSON.stringify(payload),
     });
 
     if (resp.status === 401) {
@@ -1310,13 +1496,20 @@ async function handleConfirmDelete() {
 
     applyPortalPayload(data);
     closeDeleteModal();
-    showToast(data.message || "ลบรายชื่อเรียบร้อยแล้ว 🗑️");
+    showToast(
+      data.message ||
+        (isBulk
+          ? `ลบรายชื่อนักกีฬา ${records.length} คนเรียบร้อยแล้ว 🗑️`
+          : "ลบรายชื่อเรียบร้อยแล้ว 🗑️"),
+    );
   } catch {
     el.deleteError.textContent = "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่";
     el.deleteError.classList.remove("hidden");
   } finally {
     el.confirmDeleteBtn.disabled = false;
-    el.confirmDeleteBtn.textContent = "🗑️ ยืนยันลบรายชื่อ";
+    el.confirmDeleteBtn.textContent = isBulk
+      ? `🗑️ ยืนยันลบทั้งหมด (${records.length} คน)`
+      : "🗑️ ยืนยันลบรายชื่อ";
   }
 }
 
@@ -1492,7 +1685,34 @@ function renderTable() {
         ? `รับสำรอง (ว่าง ${st.reserveRemainingTotal})`
         : `เปิดรับ (เหลือ ${st.remainingTotal} ที่)`;
 
-    head.append(titleWrap, statusBadge);
+    const headRight = document.createElement("div");
+    headRight.className = "sport-roster-head-right";
+
+    if (sportRegs.length > 0) {
+      const selectAllPill = document.createElement("label");
+      selectAllPill.className = "sport-select-pill";
+
+      const pillCb = document.createElement("input");
+      pillCb.type = "checkbox";
+      pillCb.className = "admin-select-checkbox sport-select-all-cb";
+      pillCb.dataset.sportId = sport.id;
+      pillCb.setAttribute("aria-label", `เลือกทั้งหมดในกีฬา${sport.shortName}`);
+      pillCb.addEventListener("change", () => {
+        for (const r of sportRegs) {
+          if (pillCb.checked) state.selectedRowNumbers.add(r.rowNumber);
+          else state.selectedRowNumbers.delete(r.rowNumber);
+        }
+        syncBulkSelectionUI();
+      });
+
+      const pillTxt = document.createElement("span");
+      pillTxt.textContent = `เลือกทั้งหมด (${sportRegs.length})`;
+      selectAllPill.append(pillCb, pillTxt);
+      headRight.appendChild(selectAllPill);
+    }
+
+    headRight.appendChild(statusBadge);
+    head.append(titleWrap, headRight);
 
     // 4-Stat Strip
     const statsGrid = document.createElement("div");
@@ -1549,6 +1769,26 @@ function renderTable() {
 
     const thead = document.createElement("thead");
     const hr = document.createElement("tr");
+
+    const thSelect = document.createElement("th");
+    thSelect.scope = "col";
+    thSelect.className = "select-col";
+    const headCb = document.createElement("input");
+    headCb.type = "checkbox";
+    headCb.className = "admin-select-checkbox sport-select-all-cb";
+    headCb.dataset.sportId = sport.id;
+    headCb.disabled = sportRegs.length === 0;
+    headCb.setAttribute("aria-label", `เลือกทั้งหมดในตาราง${sport.shortName}`);
+    headCb.addEventListener("change", () => {
+      for (const r of sportRegs) {
+        if (headCb.checked) state.selectedRowNumbers.add(r.rowNumber);
+        else state.selectedRowNumbers.delete(r.rowNumber);
+      }
+      syncBulkSelectionUI();
+    });
+    thSelect.appendChild(headCb);
+    hr.appendChild(thSelect);
+
     for (const col of [
       "#",
       "ชื่อ - สกุล",
@@ -1571,7 +1811,7 @@ function renderTable() {
     if (sportRegs.length === 0) {
       const tr = document.createElement("tr");
       const td = document.createElement("td");
-      td.colSpan = 8;
+      td.colSpan = 9;
       td.className = "empty-cell";
       td.textContent =
         q || state.filterGender || state.filterRole
@@ -1582,6 +1822,32 @@ function renderTable() {
     } else {
       sportRegs.forEach((reg, idx) => {
         const tr = document.createElement("tr");
+        tr.dataset.rowNumber = String(reg.rowNumber);
+        if (state.selectedRowNumbers.has(reg.rowNumber)) {
+          tr.classList.add("is-row-selected");
+        }
+
+        const tdSelect = document.createElement("td");
+        tdSelect.className = "select-cell";
+        tdSelect.dataset.label = "เลือก";
+        const cbLabel = document.createElement("label");
+        cbLabel.className = "row-select-label";
+        const rowCb = document.createElement("input");
+        rowCb.type = "checkbox";
+        rowCb.className = "admin-select-checkbox row-select-cb";
+        rowCb.dataset.rowNumber = String(reg.rowNumber);
+        rowCb.checked = state.selectedRowNumbers.has(reg.rowNumber);
+        rowCb.setAttribute("aria-label", `เลือก ${reg.fullName}`);
+        rowCb.addEventListener("change", () => {
+          if (rowCb.checked) state.selectedRowNumbers.add(reg.rowNumber);
+          else state.selectedRowNumbers.delete(reg.rowNumber);
+          syncBulkSelectionUI();
+        });
+        const mobileCbTxt = document.createElement("span");
+        mobileCbTxt.className = "row-select-mobile-text";
+        mobileCbTxt.textContent = "เลือกเพื่อลบ";
+        cbLabel.append(rowCb, mobileCbTxt);
+        tdSelect.appendChild(cbLabel);
 
         const tdNum = document.createElement("td");
         tdNum.dataset.label = "ลำดับ";
@@ -1694,7 +1960,7 @@ function renderTable() {
         actWrap.append(editBtn, delBtn);
         tdActions.appendChild(actWrap);
 
-        tr.append(tdNum, tdName, tdDept, tdGender, tdPhone, tdRole, tdTime, tdActions);
+        tr.append(tdSelect, tdNum, tdName, tdDept, tdGender, tdPhone, tdRole, tdTime, tdActions);
         tbody.appendChild(tr);
       });
     }
@@ -1708,6 +1974,7 @@ function renderTable() {
 
   el.totalCount.textContent = String(state.registrations.length);
   el.filteredCount.textContent = String(totalMatchedEntries);
+  syncBulkSelectionUI();
 }
 
 function sanitizeSpreadsheetString(value) {
@@ -1864,6 +2131,66 @@ function exportFilteredXlsx() {
   showToast(`ดาวน์โหลด Excel .xlsx (${rows.length} รายการ) เรียบร้อย 📗`);
 }
 
+function createPrintSportListCell(entries) {
+  const td = document.createElement("td");
+  td.className = "pr-sports-cell";
+
+  if (!entries || entries.length === 0) {
+    const dash = document.createElement("span");
+    dash.className = "pr-empty-dash";
+    dash.textContent = "—";
+    td.appendChild(dash);
+    return td;
+  }
+
+  const list = document.createElement("div");
+  list.className = "pr-sport-list";
+
+  for (const { sportName, roleInfo } of entries) {
+    const sp = SPORT_BY_NAME.get(sportName);
+    const role = roleInfo?.role || "main";
+    const isReserve = role === "reserve";
+    const isOverflow = role === "overflow";
+
+    const item = document.createElement("div");
+    item.className = `pr-sport-item ${
+      isOverflow ? "is-overflow" : isReserve ? "is-reserve" : "is-main"
+    }`;
+
+    const left = document.createElement("span");
+    left.className = "pr-sport-left";
+
+    const dot = document.createElement("span");
+    dot.className = "pr-sport-dot";
+    dot.style.background = sp?.accent || "#C81E3A";
+    dot.setAttribute("aria-hidden", "true");
+
+    const name = document.createElement("span");
+    name.className = "pr-sport-name";
+    name.textContent = sp?.shortName || sportName;
+
+    left.append(dot, name);
+
+    const pill = document.createElement("span");
+    pill.className = `pr-slot-pill ${
+      isOverflow ? "is-overflow" : isReserve ? "is-reserve" : "is-main"
+    }`;
+    if (isOverflow) {
+      pill.textContent = "เกินโควต้า";
+    } else if (isReserve) {
+      pill.textContent = roleInfo?.slotNumber ? `คิวที่ ${roleInfo.slotNumber}` : "ตัวสำรอง";
+    } else {
+      pill.textContent = roleInfo?.slotNumber ? `ลำดับที่ ${roleInfo.slotNumber}` : "ตัวจริง";
+    }
+
+    item.append(left, pill);
+    list.appendChild(item);
+  }
+
+  td.appendChild(list);
+  return td;
+}
+
 function exportFilteredPdf() {
   const rows = getFilteredRegistrations();
   if (rows.length === 0) {
@@ -1872,6 +2199,28 @@ function exportFilteredPdf() {
   }
 
   el.printReport.textContent = "";
+
+  // Tally displayed main / reserve entries for the header summary
+  let mainEntryCount = 0;
+  let reserveEntryCount = 0;
+  const rowBreakdowns = rows.map((reg) => {
+    const visibleRegSports = state.filterSport
+      ? (reg.sports || []).filter((sp) => sp === state.filterSport)
+      : reg.sports || [];
+    const mainEntries = [];
+    const reserveEntries = [];
+    for (const sp of visibleRegSports) {
+      const roleInfo = reg.sportRoles?.[sp] || { role: "main", slotNumber: null };
+      if (roleInfo.role === "reserve" || roleInfo.role === "overflow") {
+        reserveEntries.push({ sportName: sp, roleInfo });
+        reserveEntryCount += 1;
+      } else {
+        mainEntries.push({ sportName: sp, roleInfo });
+        mainEntryCount += 1;
+      }
+    }
+    return { reg, mainEntries, reserveEntries };
+  });
 
   const headerDiv = document.createElement("div");
   headerDiv.className = "pr-header";
@@ -1897,9 +2246,26 @@ function exportFilteredPdf() {
 
   const metaEl = document.createElement("p");
   metaEl.className = "pr-meta";
-  metaEl.textContent = `ตัวกรอง: ${filterText} | จำนวนผู้สมัคร: ${rows.length} คน | พิมพ์เมื่อ: ${nowStr}`;
+  metaEl.textContent = `ตัวกรอง: ${filterText} | ผู้สมัคร: ${rows.length} คน | ลงแข่งรวม: ${
+    mainEntryCount + reserveEntryCount
+  } รายการ (ตัวจริง ${mainEntryCount} • ตัวสำรอง ${reserveEntryCount}) | พิมพ์เมื่อ: ${nowStr}`;
 
-  headerDiv.append(titleEl, metaEl);
+  const legend = document.createElement("div");
+  legend.className = "pr-legend";
+  for (const [cls, badgeText, desc] of [
+    ["is-main", "ตัวจริง • ลำดับที่", "ได้สิทธิ์ลงแข่งตัวจริงตามลำดับเวลาที่สมัครในแต่ละกีฬา"],
+    ["is-reserve", "ตัวสำรอง • คิวที่", "คิวสำรองเรียงตามลำดับเวลาที่สมัครในแต่ละกีฬา"],
+  ]) {
+    const legItem = document.createElement("span");
+    legItem.className = "pr-legend-item";
+    const badge = document.createElement("span");
+    badge.className = `pr-slot-pill ${cls}`;
+    badge.textContent = badgeText;
+    legItem.append(badge, document.createTextNode(` = ${desc}`));
+    legend.appendChild(legItem);
+  }
+
+  headerDiv.append(titleEl, metaEl, legend);
   el.printReport.appendChild(headerDiv);
 
   const table = document.createElement("table");
@@ -1907,32 +2273,56 @@ function exportFilteredPdf() {
 
   const thead = document.createElement("thead");
   const headRow = document.createElement("tr");
-  for (const col of ["#", "ชื่อ - สกุล", "แผนก", "เพศ", "เบอร์โทร", "กีฬาที่สมัคร", "เวลาที่สมัคร"]) {
+  const columns = [
+    { label: "ลำดับ", cls: "pr-col-num" },
+    { label: "ชื่อ - สกุล", cls: "pr-col-name" },
+    { label: "แผนก", cls: "pr-col-dept" },
+    { label: "เพศ", cls: "pr-col-gender" },
+    { label: "เบอร์โทร", cls: "pr-col-phone" },
+    { label: "กีฬาที่ลงตัวจริง", cls: "pr-th-main pr-col-sports" },
+    { label: "กีฬาที่ลงตัวสำรอง", cls: "pr-th-reserve pr-col-sports" },
+    { label: "เวลาที่สมัคร", cls: "pr-col-time" },
+  ];
+  for (const col of columns) {
     const th = document.createElement("th");
-    th.textContent = col;
+    th.textContent = col.label;
+    if (col.cls) th.className = col.cls;
     headRow.appendChild(th);
   }
   thead.appendChild(headRow);
   table.appendChild(thead);
 
   const tbody = document.createElement("tbody");
-  rows.forEach((reg, idx) => {
+  rowBreakdowns.forEach(({ reg, mainEntries, reserveEntries }, idx) => {
     const tr = document.createElement("tr");
-    const cells = [
-      String(idx + 1),
-      reg.fullName || "-",
-      reg.department || "-",
-      reg.gender || "-",
-      reg.phone || "-",
-      (reg.sports || []).map((s) => formatExportSportWithRole(reg, s, true)).join(", "),
-      reg.timestamp || "-",
-    ];
-    cells.forEach((val, cIdx) => {
-      const td = document.createElement("td");
-      if (cIdx === 0 || cIdx === 3 || cIdx === 4 || cIdx === 6) td.className = "pr-nowrap";
-      td.textContent = val;
-      tr.appendChild(td);
-    });
+
+    const tdNum = document.createElement("td");
+    tdNum.className = "pr-nowrap pr-center";
+    tdNum.textContent = String(idx + 1);
+
+    const tdName = document.createElement("td");
+    tdName.className = "pr-name-cell";
+    tdName.textContent = reg.fullName || "-";
+
+    const tdDept = document.createElement("td");
+    tdDept.textContent = reg.department || "-";
+
+    const tdGender = document.createElement("td");
+    tdGender.className = "pr-nowrap pr-center";
+    tdGender.textContent = reg.gender || "-";
+
+    const tdPhone = document.createElement("td");
+    tdPhone.className = "pr-nowrap";
+    tdPhone.textContent = reg.phone || "-";
+
+    const tdMain = createPrintSportListCell(mainEntries);
+    const tdReserve = createPrintSportListCell(reserveEntries);
+
+    const tdTime = document.createElement("td");
+    tdTime.className = "pr-nowrap pr-time-cell";
+    tdTime.textContent = reg.timestamp || "-";
+
+    tr.append(tdNum, tdName, tdDept, tdGender, tdPhone, tdMain, tdReserve, tdTime);
     tbody.appendChild(tr);
   });
   table.appendChild(tbody);

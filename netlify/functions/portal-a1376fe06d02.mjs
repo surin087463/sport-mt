@@ -16,6 +16,7 @@ import {
 import {
   appendRegistrationToSheet,
   deleteRegistrationFromSheet,
+  deleteRegistrationsFromSheet,
   fetchAdminRegistrationsFromSheet,
   fetchQuotasFromSheet,
   formatPhoneDisplay,
@@ -442,36 +443,101 @@ async function handleDeleteRecord(request, adminPassword) {
     return jsonResponse({ ok: false, error: "ข้อมูล JSON ไม่ถูกต้อง" }, 400);
   }
 
-  const rowNumber = Number(body?.rowNumber);
-  if (!Number.isInteger(rowNumber) || rowNumber < 2) {
+  const rawItems = Array.isArray(body?.items)
+    ? body.items
+    : body && "rowNumber" in body
+      ? [body]
+      : [];
+
+  if (rawItems.length === 0) {
     return jsonResponse({ ok: false, error: "ไม่พบตำแหน่งแถวข้อมูลที่ต้องการลบ" }, 400);
   }
+  if (rawItems.length > 500) {
+    return jsonResponse({ ok: false, error: "สามารถลบได้สูงสุดครั้งละ 500 รายการ" }, 400);
+  }
 
+  const uniqueMap = new Map();
+  for (const item of rawItems) {
+    const rowNumber = Number(item?.rowNumber);
+    if (!Number.isInteger(rowNumber) || rowNumber < 2) {
+      return jsonResponse({ ok: false, error: "พบตำแหน่งแถวข้อมูลที่ไม่ถูกต้อง" }, 400);
+    }
+    if (!uniqueMap.has(rowNumber)) {
+      uniqueMap.set(rowNumber, {
+        rowNumber,
+        expectedTimestamp: item?.expectedTimestamp,
+        expectedFullName: item?.expectedFullName,
+      });
+    }
+  }
+
+  const targets = [...uniqueMap.values()];
   const config = getGoogleConfig();
 
   if (!config.configured) {
-    const idx = demoPortalRecords.findIndex((r) => r.rowNumber === rowNumber);
-    if (idx === -1) {
-      return jsonResponse({ ok: false, error: "ไม่พบข้อมูลที่ต้องการลบ" }, 404);
+    // Atomically verify all targets exist and match expectations before deleting any
+    for (const target of targets) {
+      const existing = demoPortalRecords.find((r) => r.rowNumber === target.rowNumber);
+      if (!existing) {
+        return jsonResponse(
+          {
+            ok: false,
+            error:
+              targets.length > 1
+                ? "ไม่พบข้อมูลบางรายการที่ต้องการลบ กรุณากดรีเฟรชแล้วลองใหม่"
+                : "ไม่พบข้อมูลที่ต้องการลบ",
+          },
+          targets.length > 1 ? 409 : 404,
+        );
+      }
+      if (
+        (target.expectedTimestamp && existing.timestamp !== target.expectedTimestamp) ||
+        (target.expectedFullName && existing.fullName !== target.expectedFullName)
+      ) {
+        return jsonResponse(
+          {
+            ok: false,
+            error: "ข้อมูลมีการเปลี่ยนแปลงระหว่างทำรายการ กรุณากดรีเฟรชแล้วลองใหม่",
+          },
+          409,
+        );
+      }
     }
-    demoPortalRecords.splice(idx, 1);
+
+    const rowNumSet = new Set(targets.map((t) => t.rowNumber));
+    for (let i = demoPortalRecords.length - 1; i >= 0; i -= 1) {
+      if (rowNumSet.has(demoPortalRecords[i].rowNumber)) {
+        demoPortalRecords.splice(i, 1);
+      }
+    }
+
     invalidateRegistrationsCache();
+    const deletedCount = targets.length;
     return jsonResponse({
       ...(await buildPortalListPayload(config)),
-      message: "ลบรายชื่อเรียบร้อยแล้ว (โหมดทดสอบ)",
+      deletedCount,
+      message:
+        deletedCount > 1
+          ? `ลบรายชื่อนักกีฬา ${deletedCount} คนเรียบร้อยแล้ว (โหมดทดสอบ)`
+          : "ลบรายชื่อเรียบร้อยแล้ว (โหมดทดสอบ)",
     });
   }
 
-  await deleteRegistrationFromSheet(config, {
-    rowNumber,
-    expectedTimestamp: body.expectedTimestamp,
-    expectedFullName: body.expectedFullName,
-  });
+  if (targets.length === 1) {
+    await deleteRegistrationFromSheet(config, targets[0]);
+  } else {
+    await deleteRegistrationsFromSheet(config, targets);
+  }
   invalidateRegistrationsCache();
 
+  const deletedCount = targets.length;
   return jsonResponse({
     ...(await buildPortalListPayload(config)),
-    message: "ลบรายชื่อนักกีฬาเรียบร้อยแล้ว",
+    deletedCount,
+    message:
+      deletedCount > 1
+        ? `ลบรายชื่อนักกีฬา ${deletedCount} คนเรียบร้อยแล้ว`
+        : "ลบรายชื่อนักกีฬาเรียบร้อยแล้ว",
   });
 }
 

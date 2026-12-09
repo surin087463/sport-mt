@@ -480,14 +480,130 @@ export async function updateRegistrationInSheet(config, {
   return { timestamp: actualTs || record.timestamp };
 }
 
+export function buildDescendingDeleteRanges(rowNumbers) {
+  if (!Array.isArray(rowNumbers) || rowNumbers.length === 0) {
+    const err = new Error("กรุณาเลือกรายการที่ต้องการลบอย่างน้อย 1 รายการ");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const uniqueSet = new Set();
+  for (const raw of rowNumbers) {
+    const num = Number(raw);
+    if (!Number.isInteger(num) || num < 2) {
+      const err = new Error("หมายเลขแถวไม่ถูกต้อง");
+      err.statusCode = 400;
+      throw err;
+    }
+    uniqueSet.add(num);
+  }
+
+  // Sort strictly descending so deleting higher rows never shifts lower row indices
+  const sortedDesc = [...uniqueSet].sort((a, b) => b - a);
+  const ranges = [];
+
+  for (const rowNum of sortedDesc) {
+    const prev = ranges[ranges.length - 1];
+    // Contiguous descending row: rowNum === prev.startIndex (since prev.startIndex is 0-based of prev lowest row)
+    if (prev && rowNum === prev.startIndex) {
+      prev.startIndex = rowNum - 1;
+    } else {
+      ranges.push({
+        startIndex: rowNum - 1,
+        endIndex: rowNum,
+      });
+    }
+  }
+
+  return ranges;
+}
+
 export async function deleteRegistrationFromSheet(config, {
   rowNumber,
   expectedTimestamp,
   expectedFullName,
 }) {
+  await deleteRegistrationsFromSheet(config, [
+    { rowNumber, expectedTimestamp, expectedFullName },
+  ]);
+  return { deletedRowNumber: rowNumber };
+}
+
+export async function deleteRegistrationsFromSheet(config, items) {
+  if (!Array.isArray(items) || items.length === 0) {
+    const err = new Error("กรุณาเลือกรายการที่ต้องการลบอย่างน้อย 1 รายการ");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  // Deduplicate by rowNumber while preserving first expectations
+  const uniqueMap = new Map();
+  for (const item of items) {
+    const rowNumber = Number(item?.rowNumber);
+    if (!Number.isInteger(rowNumber) || rowNumber < 2) {
+      const err = new Error("หมายเลขแถวไม่ถูกต้อง");
+      err.statusCode = 400;
+      throw err;
+    }
+    if (!uniqueMap.has(rowNumber)) {
+      uniqueMap.set(rowNumber, {
+        rowNumber,
+        expectedTimestamp: item?.expectedTimestamp,
+        expectedFullName: item?.expectedFullName,
+      });
+    }
+  }
+
+  const targets = [...uniqueMap.values()];
   const token = await getAccessToken(config);
   const { title: tabName, gid } = await resolveSheetMeta(config, token);
-  await verifyRowMatches(config, token, tabName, rowNumber, expectedTimestamp, expectedFullName);
+
+  // Read A:B once to atomically verify ALL target rows before deleting any row
+  const maxRow = Math.max(...targets.map((t) => t.rowNumber));
+  const checkRange = encodeURIComponent(`${quoteTabName(tabName)}!A1:B${maxRow}`);
+  const checkUrl = `${SHEETS_API_BASE}/${encodeURIComponent(config.sheetId)}/values/${checkRange}?majorDimension=ROWS`;
+  const checkResp = await fetch(checkUrl, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  if (!checkResp.ok) {
+    const errText = await checkResp.text();
+    throw new Error(`Failed to inspect target rows (${checkResp.status}): ${errText.slice(0, 300)}`);
+  }
+
+  const checkData = await checkResp.json();
+  const sheetRows = checkData?.values || [];
+
+  for (const target of targets) {
+    const row = sheetRows[target.rowNumber - 1];
+    if (!row || row.length === 0) {
+      const err = new Error("ไม่พบแถวข้อมูลบางรายการ อาจถูกลบไปแล้ว กรุณากดรีเฟรช");
+      err.statusCode = 409;
+      throw err;
+    }
+    const actualTs = cleanText(String(row[0] ?? ""), 60);
+    const actualName = cleanText(String(row[1] ?? ""), 120);
+    if (
+      (target.expectedTimestamp && actualTs !== cleanText(target.expectedTimestamp, 60)) ||
+      (target.expectedFullName && actualName !== cleanText(target.expectedFullName, 120))
+    ) {
+      const err = new Error("ข้อมูลมีการเปลี่ยนแปลงระหว่างทำรายการ กรุณากดรีเฟรชแล้วลองใหม่");
+      err.statusCode = 409;
+      throw err;
+    }
+  }
+
+  const deleteRanges = buildDescendingDeleteRanges(targets.map((t) => t.rowNumber));
+  const requests = deleteRanges.map((range) => ({
+    deleteDimension: {
+      range: {
+        sheetId: gid,
+        dimension: "ROWS",
+        startIndex: range.startIndex,
+        endIndex: range.endIndex,
+      },
+    },
+  }));
 
   const url = `${SHEETS_API_BASE}/${encodeURIComponent(config.sheetId)}:batchUpdate`;
   const resp = await fetch(url, {
@@ -496,28 +612,18 @@ export async function deleteRegistrationFromSheet(config, {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      requests: [
-        {
-          deleteDimension: {
-            range: {
-              sheetId: gid,
-              dimension: "ROWS",
-              startIndex: rowNumber - 1,
-              endIndex: rowNumber,
-            },
-          },
-        },
-      ],
-    }),
+    body: JSON.stringify({ requests }),
   });
 
   if (!resp.ok) {
     const errText = await resp.text();
-    throw new Error(`Failed to delete Google Sheet row (${resp.status}): ${errText.slice(0, 300)}`);
+    throw new Error(`Failed to delete Google Sheet rows (${resp.status}): ${errText.slice(0, 300)}`);
   }
 
-  return { deletedRowNumber: rowNumber };
+  return {
+    deletedRowNumbers: targets.map((t) => t.rowNumber).sort((a, b) => b - a),
+    deletedCount: targets.length,
+  };
 }
 
 /**

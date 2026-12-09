@@ -26,6 +26,7 @@ import {
   validateQuotasUpdatePayload,
 } from "../netlify/functions/_lib/quotas.mjs";
 import {
+  buildDescendingDeleteRanges,
   createServiceAccountJwt,
   mapSheetRowsToAdminRecords,
   mapSheetRowsToPublicRecords,
@@ -538,19 +539,31 @@ test("Encoded portal URLs hide admin, survey hides portal link, and third gender
       assert.equal(portalHtml.includes(removed), false, `portal.html must not contain ${removed}`);
     }
 
-    // Verify Staff Portal separates Quota Settings view and groups roster by sport
+    // Verify Staff Portal separates Quota Settings view, groups roster by sport, supports bulk delete, and formats PDF clearly
     assert.ok(
       portalHtml.includes('id="admin-view-roster"') &&
         portalHtml.includes('id="admin-view-settings"') &&
         portalHtml.includes('id="admin-tab-settings"') &&
-        portalHtml.includes('id="admin-sport-rosters"'),
-      "Staff portal must separate quota settings view and group rosters by sport",
+        portalHtml.includes('id="admin-sport-rosters"') &&
+        portalHtml.includes('id="admin-bulk-bar"') &&
+        portalHtml.includes('id="admin-bulk-delete-btn"') &&
+        portalHtml.includes('id="admin-select-all-btn"'),
+      "Staff portal must separate quota settings view, group rosters by sport, and provide bulk delete controls",
+    );
+    assert.ok(
+      portalJs.includes("กีฬาที่ลงตัวจริง") &&
+        portalJs.includes("กีฬาที่ลงตัวสำรอง") &&
+        portalJs.includes("pr-sport-item") &&
+        portalJs.includes("row-select-cb"),
+      "Staff portal JS must split PDF sports into main/reserve columns and render row selection checkboxes",
     );
     assert.ok(
       stylesCss.includes(".floating-next-bar {") &&
         stylesCss.includes(".sport-roster-card {") &&
-        stylesCss.includes(".admin-view-tabs {"),
-      "styles.css must style floating Next bar, grouped sport rosters, and admin view tabs",
+        stylesCss.includes(".admin-view-tabs {") &&
+        stylesCss.includes(".admin-bulk-bar {") &&
+        stylesCss.includes(".pr-sport-item {"),
+      "styles.css must style floating Next bar, grouped sport rosters, admin view tabs, bulk delete bar, and print sport items",
     );
 
     for (const forbidden of ["/admin", "admin.html", PORTAL_PAGE_SLUG, PORTAL_API_SLUG]) {
@@ -936,6 +949,85 @@ test("Encoded portal API protects phones, supports CRUD, and dynamically updates
       deleted.registrations.some((r) => r.rowNumber === newRowNum),
       false,
     );
+
+    // Bulk DELETE test: create 2 athletes, verify atomic 409 rollback on stale item, then bulk delete both
+    const bulkTargets = [];
+    for (const [idx, fullName] of ["นายทดสอบ ลบกลุ่มหนึ่ง", "น.ส.ทดสอบ ลบกลุ่มสอง"].entries()) {
+      const cResp = await fetch(`${base}${PORTAL_API_PATH}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${loginJson.token}`,
+        },
+        body: JSON.stringify({
+          action: "create",
+          fullName,
+          department: "งานบริหารทั่วไป",
+          gender: idx === 0 ? "ชาย" : "หญิง",
+          phone: `086-000-000${idx + 1}`,
+          sports: [SPORT_NAMES[0], SPORT_NAMES[2]],
+          sportChoices: {
+            [SPORT_NAMES[0]]: "main",
+            [SPORT_NAMES[2]]: "reserve",
+          },
+        }),
+      });
+      assert.equal(cResp.status, 201);
+      const cJson = await cResp.json();
+      bulkTargets.push({
+        rowNumber: cJson.registration.rowNumber,
+        expectedTimestamp: cJson.registration.timestamp,
+        expectedFullName: cJson.registration.fullName,
+      });
+    }
+
+    // Stale expectation on 2nd item must fail atomically with 409 and NOT delete 1st item
+    const staleBulkResp = await fetch(`${base}${PORTAL_API_PATH}`, {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${loginJson.token}`,
+      },
+      body: JSON.stringify({
+        items: [
+          bulkTargets[0],
+          { ...bulkTargets[1], expectedFullName: "ชื่อไม่ตรง" },
+        ],
+      }),
+    });
+    assert.equal(staleBulkResp.status, 409);
+    const afterStale = await (
+      await fetch(`${base}${PORTAL_API_PATH}`, {
+        headers: { Authorization: `Bearer ${loginJson.token}` },
+      })
+    ).json();
+    assert.equal(
+      afterStale.registrations.some((r) => r.rowNumber === bulkTargets[0].rowNumber),
+      true,
+      "Atomic bulk delete must not delete first item when second item fails verification",
+    );
+
+    // Valid bulk delete (including duplicate entry to verify deduplication) removes both cleanly
+    const validBulkResp = await fetch(`${base}${PORTAL_API_PATH}`, {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${loginJson.token}`,
+      },
+      body: JSON.stringify({
+        items: [bulkTargets[0], bulkTargets[1], bulkTargets[0]],
+      }),
+    });
+    assert.equal(validBulkResp.status, 200);
+    const bulkDeleted = await validBulkResp.json();
+    assert.equal(bulkDeleted.deletedCount, 2);
+    for (const target of bulkTargets) {
+      assert.equal(
+        bulkDeleted.registrations.some((r) => r.rowNumber === target.rowNumber),
+        false,
+        `Bulk-deleted row ${target.rowNumber} must no longer exist`,
+      );
+    }
   } finally {
     resetDemoQuotas();
     server.closeAllConnections?.();
@@ -946,4 +1038,23 @@ test("Encoded portal API protects phones, supports CRUD, and dynamically updates
       process.env.ADMIN_PASSWORD = prevAdminPass;
     }
   }
+});
+
+test("buildDescendingDeleteRanges sorts descending, deduplicates, merges contiguous rows, and rejects invalid rows", () => {
+  assert.deepEqual(buildDescendingDeleteRanges([5]), [{ startIndex: 4, endIndex: 5 }]);
+  assert.deepEqual(buildDescendingDeleteRanges([2, 3, 5, 3, 7, 8, 9]), [
+    { startIndex: 6, endIndex: 9 },
+    { startIndex: 4, endIndex: 5 },
+    { startIndex: 1, endIndex: 3 },
+  ]);
+  assert.deepEqual(buildDescendingDeleteRanges([10, 4, 2]), [
+    { startIndex: 9, endIndex: 10 },
+    { startIndex: 3, endIndex: 4 },
+    { startIndex: 1, endIndex: 2 },
+  ]);
+
+  assert.throws(() => buildDescendingDeleteRanges([]), /อย่างน้อย 1 รายการ/);
+  assert.throws(() => buildDescendingDeleteRanges([1, 2]), /หมายเลขแถวไม่ถูกต้อง/);
+  assert.throws(() => buildDescendingDeleteRanges([2, -3]), /หมายเลขแถวไม่ถูกต้อง/);
+  assert.throws(() => buildDescendingDeleteRanges([2.5]), /หมายเลขแถวไม่ถูกต้อง/);
 });
