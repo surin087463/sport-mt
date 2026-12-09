@@ -131,7 +131,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const mode = getGoogleConfig().configured
       ? "LIVE (Google Sheets)"
       : "DEMO (ยังไม่ตั้งค่า .env จริง)";
-    console.log(`🔥 Moonfire Sport Registration running at http://localhost:${PORT}`);
+    console.log(`🔥 ระบบแสวงหานักกีฬาฮาเฮทีมสีแดง running at http://localhost:${PORT}`);
     console.log(`📊 Mode: ${mode}`);
   });
 }

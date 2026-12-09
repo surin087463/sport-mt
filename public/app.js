@@ -50,29 +50,37 @@ const DEFAULT_QUOTAS = {
   "tug-of-war": {
     sportId: "tug-of-war",
     mode: "by_gender",
-    limits: { ชาย: 10, หญิง: 20 },
-    totalLimit: 30,
+    limits: { ชาย: 5, หญิง: 10 },
+    reserveLimits: { ชาย: 3, หญิง: 3 },
+    totalLimit: 15,
+    totalReserve: 6,
     allowedGenders: ["ชาย", "หญิง"],
   },
   "eating-relay": {
     sportId: "eating-relay",
     mode: "combined",
-    limits: { ชาย: 5, หญิง: 5 },
-    totalLimit: 10,
+    limits: { ชาย: 3, หญิง: 2 },
+    reserveLimits: { ชาย: 2, หญิง: 1 },
+    totalLimit: 5,
+    totalReserve: 3,
     allowedGenders: ["ชาย", "หญิง"],
   },
   "three-legged": {
     sportId: "three-legged",
     mode: "combined",
-    limits: { ชาย: 8, หญิง: 7 },
-    totalLimit: 15,
+    limits: { ชาย: 5, หญิง: 5 },
+    reserveLimits: { ชาย: 2, หญิง: 2 },
+    totalLimit: 10,
+    totalReserve: 4,
     allowedGenders: ["ชาย", "หญิง"],
   },
   "eggplant-golf": {
     sportId: "eggplant-golf",
     mode: "by_gender",
-    limits: { ชาย: 6, หญิง: 6 },
-    totalLimit: 12,
+    limits: { ชาย: 3, หญิง: 3 },
+    reserveLimits: { ชาย: 2, หญิง: 2 },
+    totalLimit: 6,
+    totalReserve: 4,
     allowedGenders: ["ชาย", "หญิง"],
   },
 };
@@ -178,22 +186,99 @@ const el = {
 // ============================================================================
 // Quota Calculation Helpers (mirrors backend logic for instant UI updates)
 // ============================================================================
-function computeQuotaStatusLocally(registrations = state.registrations, quotas = state.quotas) {
-  const countsById = {};
+function annotateRegistrationsLocally(registrations = state.registrations, quotas = state.quotas) {
+  const running = {};
   for (const sp of SPORTS) {
-    countsById[sp.id] = {
+    running[sp.id] = {
       total: 0,
       byGender: Object.fromEntries(GENDERS.map((g) => [g, 0])),
     };
   }
 
-  for (const reg of registrations) {
+  const annotated = new Array(registrations.length);
+  for (let i = registrations.length - 1; i >= 0; i -= 1) {
+    const reg = registrations[i];
+    const gender = reg?.gender;
+    const sportRoles = {};
+
+    for (const spName of reg?.sports || []) {
+      const sp = SPORT_BY_NAME.get(spName);
+      if (!sp) continue;
+      const q = quotas?.[sp.id] || DEFAULT_QUOTAS[sp.id];
+      const tracker = running[sp.id];
+      tracker.total += 1;
+      if (gender && gender in tracker.byGender) {
+        tracker.byGender[gender] += 1;
+      }
+
+      let rank = tracker.total;
+      let mainCap = q.totalLimit || 0;
+      let reserveCap = q.totalReserve || 0;
+
+      if (q.mode === "by_gender" && gender && gender in tracker.byGender) {
+        rank = tracker.byGender[gender];
+        mainCap = q.limits?.[gender] || 0;
+        reserveCap = q.reserveLimits?.[gender] || 0;
+      }
+
+      if (rank <= mainCap) {
+        sportRoles[spName] = { sportId: sp.id, role: "main", label: "ตัวจริง", slotNumber: rank };
+      } else if (rank <= mainCap + reserveCap) {
+        sportRoles[spName] = {
+          sportId: sp.id,
+          role: "reserve",
+          label: "ตัวสำรอง",
+          slotNumber: rank - mainCap,
+        };
+      } else {
+        sportRoles[spName] = {
+          sportId: sp.id,
+          role: "overflow",
+          label: "เกินโควต้า",
+          slotNumber: rank - mainCap,
+        };
+      }
+    }
+
+    annotated[i] = { ...reg, sportRoles };
+  }
+
+  return annotated;
+}
+
+function computeQuotaStatusLocally(registrations = state.registrations, quotas = state.quotas) {
+  const annotated = annotateRegistrationsLocally(registrations, quotas);
+  const countsById = {};
+  for (const sp of SPORTS) {
+    countsById[sp.id] = {
+      total: 0,
+      mainTotal: 0,
+      reserveTotal: 0,
+      overflowTotal: 0,
+      byGender: Object.fromEntries(GENDERS.map((g) => [g, 0])),
+      mainByGender: Object.fromEntries(GENDERS.map((g) => [g, 0])),
+      reserveByGender: Object.fromEntries(GENDERS.map((g) => [g, 0])),
+    };
+  }
+
+  for (const reg of annotated) {
     for (const spName of reg.sports || []) {
       const sp = SPORT_BY_NAME.get(spName);
       if (!sp) continue;
-      countsById[sp.id].total += 1;
-      if (reg.gender && reg.gender in countsById[sp.id].byGender) {
-        countsById[sp.id].byGender[reg.gender] += 1;
+      const bucket = countsById[sp.id];
+      const roleInfo = reg.sportRoles?.[spName];
+      bucket.total += 1;
+      if (reg.gender && reg.gender in bucket.byGender) {
+        bucket.byGender[reg.gender] += 1;
+      }
+      if (roleInfo?.role === "main") {
+        bucket.mainTotal += 1;
+        if (reg.gender && reg.gender in bucket.mainByGender) bucket.mainByGender[reg.gender] += 1;
+      } else if (roleInfo?.role === "reserve") {
+        bucket.reserveTotal += 1;
+        if (reg.gender && reg.gender in bucket.reserveByGender) bucket.reserveByGender[reg.gender] += 1;
+      } else {
+        bucket.overflowTotal += 1;
       }
     }
   }
@@ -201,51 +286,109 @@ function computeQuotaStatusLocally(registrations = state.registrations, quotas =
   const statusMap = {};
   for (const sp of SPORTS) {
     const q = quotas?.[sp.id] || DEFAULT_QUOTAS[sp.id];
-    const usedTotal = countsById[sp.id].total;
-    const usedByGender = { ...countsById[sp.id].byGender };
+    const counts = countsById[sp.id];
+    const usedTotal = counts.total;
+    const usedByGender = { ...counts.byGender };
+    const mainUsedByGender = { ...counts.mainByGender };
+    const reserveUsedByGender = { ...counts.reserveByGender };
+    const totalLimitsByGender = {};
+    const mainRemainingByGender = {};
+    const reserveRemainingByGender = {};
     const remainingByGender = {};
     const genderStatus = {};
+    const nextRoleByGender = {};
+
+    let mainCapacity = 0;
+    let reserveCapacity = 0;
     let capacity = 0;
+    let mainUsedTotal = counts.mainTotal;
+    let reserveUsedTotal = counts.reserveTotal;
+    let mainRemainingTotal = 0;
+    let reserveRemainingTotal = 0;
     let remainingTotal = 0;
     let isFullOverall = true;
 
     if (q.mode === "by_gender") {
-      capacity = (q.limits?.["ชาย"] || 0) + (q.limits?.["หญิง"] || 0);
+      mainCapacity = (q.limits?.["ชาย"] || 0) + (q.limits?.["หญิง"] || 0);
+      reserveCapacity = (q.reserveLimits?.["ชาย"] || 0) + (q.reserveLimits?.["หญิง"] || 0);
+      capacity = mainCapacity + reserveCapacity;
+
       for (const g of GENDERS) {
-        const limit = q.limits?.[g] || 0;
-        const used = usedByGender[g] || 0;
-        const rem = Math.max(0, limit - used);
-        remainingByGender[g] = rem;
-        remainingTotal += rem;
-        if (limit <= 0) {
+        const mainLim = q.limits?.[g] || 0;
+        const resLim = q.reserveLimits?.[g] || 0;
+        const capG = mainLim + resLim;
+        const usedG = usedByGender[g] || 0;
+        const mainUsedG = Math.min(usedG, mainLim);
+        const resUsedG = Math.max(0, Math.min(usedG - mainLim, resLim));
+        const mainRemG = Math.max(0, mainLim - mainUsedG);
+        const resRemG = Math.max(0, resLim - resUsedG);
+        const remG = mainRemG + resRemG;
+
+        totalLimitsByGender[g] = capG;
+        mainUsedByGender[g] = mainUsedG;
+        reserveUsedByGender[g] = resUsedG;
+        mainRemainingByGender[g] = mainRemG;
+        reserveRemainingByGender[g] = resRemG;
+        remainingByGender[g] = remG;
+
+        mainRemainingTotal += mainRemG;
+        reserveRemainingTotal += resRemG;
+        remainingTotal += remG;
+
+        if (capG <= 0) {
           genderStatus[g] = "closed";
-        } else if (used >= limit) {
+          nextRoleByGender[g] = "closed";
+        } else if (usedG >= capG) {
           genderStatus[g] = "full";
+          nextRoleByGender[g] = "full";
         } else {
           genderStatus[g] = "open";
+          nextRoleByGender[g] = mainRemG > 0 ? "main" : "reserve";
           isFullOverall = false;
         }
       }
+      mainUsedTotal = mainUsedByGender["ชาย"] + mainUsedByGender["หญิง"];
+      reserveUsedTotal = reserveUsedByGender["ชาย"] + reserveUsedByGender["หญิง"];
     } else {
       const allowed = Array.isArray(q.allowedGenders) ? q.allowedGenders : GENDERS;
-      capacity = q.totalLimit || 0;
-      remainingTotal = allowed.length > 0 ? Math.max(0, capacity - usedTotal) : 0;
+      mainCapacity = q.totalLimit || 0;
+      reserveCapacity = q.totalReserve || 0;
+      capacity = mainCapacity + reserveCapacity;
+      mainUsedTotal = Math.min(usedTotal, mainCapacity);
+      reserveUsedTotal = Math.max(0, Math.min(usedTotal - mainCapacity, reserveCapacity));
+
+      mainRemainingTotal = allowed.length > 0 ? Math.max(0, mainCapacity - mainUsedTotal) : 0;
+      reserveRemainingTotal = allowed.length > 0 ? Math.max(0, reserveCapacity - reserveUsedTotal) : 0;
+      remainingTotal = mainRemainingTotal + reserveRemainingTotal;
       const poolFull = capacity <= 0 || allowed.length === 0 || usedTotal >= capacity;
       isFullOverall = poolFull;
 
       for (const g of GENDERS) {
+        totalLimitsByGender[g] = allowed.includes(g) ? capacity : 0;
         if (!allowed.includes(g)) {
+          mainRemainingByGender[g] = 0;
+          reserveRemainingByGender[g] = 0;
           remainingByGender[g] = 0;
           genderStatus[g] = "closed";
+          nextRoleByGender[g] = "closed";
         } else if (poolFull) {
+          mainRemainingByGender[g] = 0;
+          reserveRemainingByGender[g] = 0;
           remainingByGender[g] = 0;
           genderStatus[g] = "full";
+          nextRoleByGender[g] = "full";
         } else {
+          mainRemainingByGender[g] = mainRemainingTotal;
+          reserveRemainingByGender[g] = reserveRemainingTotal;
           remainingByGender[g] = remainingTotal;
           genderStatus[g] = "open";
+          nextRoleByGender[g] = mainRemainingTotal > 0 ? "main" : "reserve";
         }
       }
     }
+
+    const isReserveOnlyOverall =
+      !isFullOverall && mainRemainingTotal === 0 && reserveRemainingTotal > 0;
 
     statusMap[sp.id] = {
       sportId: sp.id,
@@ -253,14 +396,30 @@ function computeQuotaStatusLocally(registrations = state.registrations, quotas =
       shortName: sp.shortName,
       mode: q.mode,
       limits: { ...(q.limits || {}) },
+      reserveLimits: { ...(q.reserveLimits || {}) },
+      totalLimitsByGender,
       totalLimit: q.totalLimit || 0,
-      allowedGenders: [...(q.allowedGenders || [])],
+      totalReserve: q.totalReserve || 0,
+      mainCapacity,
+      reserveCapacity,
       capacity,
+      allowedGenders: [...(q.allowedGenders || [])],
       usedTotal,
       usedByGender,
+      mainUsedTotal,
+      reserveUsedTotal,
+      overflowUsedTotal: counts.overflowTotal,
+      mainUsedByGender,
+      reserveUsedByGender,
+      mainRemainingTotal,
+      reserveRemainingTotal,
       remainingTotal,
+      mainRemainingByGender,
+      reserveRemainingByGender,
       remainingByGender,
       genderStatus,
+      nextRoleByGender,
+      isReserveOnlyOverall,
       isFullOverall,
     };
   }
@@ -278,49 +437,90 @@ function shortGenderLabel(gender) {
 
 function formatAllowedGendersLabel(allowedGenders) {
   if (!allowedGenders || allowedGenders.length === 0) return "ปิดรับชั่วคราว";
-  if (allowedGenders.length === GENDERS.length) return "รวม ชาย-หญิง";
+  if (allowedGenders.length === GENDERS.length) return "ชายหรือหญิง (ช/ญ)";
   return `เฉพาะ ${allowedGenders.join("-")}`;
 }
 
 function getCardAvailability(status, selectedGender) {
   if (!status) {
-    return { selectable: true, stateClass: "", stampText: "", stampSub: "" };
+    return { selectable: true, isReserveOnly: false, reserveLabel: "", stateClass: "", stampText: "", stampSub: "" };
   }
 
   if (status.isFullOverall) {
     return {
       selectable: false,
+      isReserveOnly: false,
+      reserveLabel: "",
       stateClass: "is-full",
       stampText: "เต็มแล้ว",
-      stampSub: status.capacity > 0 ? `ครบจำนวน ${status.usedTotal}/${status.capacity} คน` : "ปิดรับสมัครชั่วคราว",
+      stampSub:
+        status.capacity > 0
+          ? status.reserveCapacity > 0
+            ? `ครบตัวจริง+สำรอง ${status.usedTotal}/${status.capacity} คน`
+            : `ครบจำนวน ${status.usedTotal}/${status.capacity} คน`
+          : "ปิดรับสมัครชั่วคราว",
     };
   }
 
   if (selectedGender) {
     const gState = status.genderStatus?.[selectedGender];
+    const nextRole = status.nextRoleByGender?.[selectedGender];
     if (gState === "full") {
+      const capG = status.totalLimitsByGender?.[selectedGender] || status.capacity;
+      const hasReserve =
+        status.mode === "by_gender"
+          ? (status.reserveLimits?.[selectedGender] || 0) > 0
+          : (status.reserveCapacity || 0) > 0;
       return {
         selectable: false,
+        isReserveOnly: false,
+        reserveLabel: "",
         stateClass: "is-full",
         stampText: "เต็มแล้ว",
         stampSub:
           status.mode === "by_gender"
-            ? `โควต้าเพศ${selectedGender}เต็ม (${status.usedByGender[selectedGender]}/${status.limits[selectedGender]})`
-            : `โควต้ารวมเต็มแล้ว (${status.usedTotal}/${status.totalLimit})`,
+            ? hasReserve
+              ? `เพศ${selectedGender}เต็มทั้งตัวจริง+สำรอง (${status.usedByGender[selectedGender]}/${capG})`
+              : `โควต้าเพศ${selectedGender}เต็ม (${status.usedByGender[selectedGender]}/${capG})`
+            : hasReserve
+              ? `เต็มทั้งตัวจริง+สำรองแล้ว (${status.usedTotal}/${status.capacity})`
+              : `โควต้ารวมเต็มแล้ว (${status.usedTotal}/${status.capacity})`,
       };
     }
     if (gState === "closed") {
       const openList = (status.allowedGenders || []).map(shortGenderLabel).join(" • ");
       return {
         selectable: false,
+        isReserveOnly: false,
+        reserveLabel: "",
         stateClass: "is-full is-gender-closed",
         stampText: "ไม่เปิดรับ",
         stampSub: openList ? `เปิดเฉพาะ ${openList}` : "ปิดรับสมัครชั่วคราว",
       };
     }
+    if (nextRole === "reserve") {
+      const resRem = status.reserveRemainingByGender?.[selectedGender] ?? status.reserveRemainingTotal;
+      return {
+        selectable: true,
+        isReserveOnly: true,
+        reserveLabel: `ตัวจริงเต็ม • รับสำรอง (ว่าง ${resRem})`,
+        stateClass: "is-reserve-only",
+        stampText: "",
+        stampSub: "",
+      };
+    }
+  } else if (status.isReserveOnlyOverall) {
+    return {
+      selectable: true,
+      isReserveOnly: true,
+      reserveLabel: `ตัวจริงเต็ม • รับสำรอง (ว่าง ${status.reserveRemainingTotal})`,
+      stateClass: "is-reserve-only",
+      stampText: "",
+      stampSub: "",
+    };
   }
 
-  return { selectable: true, stateClass: "", stampText: "", stampSub: "" };
+  return { selectable: true, isReserveOnly: false, reserveLabel: "", stateClass: "", stampText: "", stampSub: "" };
 }
 
 // ============================================================================
@@ -515,6 +715,12 @@ function renderSportSelectorCards() {
     checkBadge.setAttribute("aria-hidden", "true");
     checkBadge.textContent = "✓";
 
+    // Reserve-phase notice tag when main quota is full and reserve slots are open
+    const reserveTag = document.createElement("span");
+    reserveTag.className = "sport-reserve-tag";
+    reserveTag.setAttribute("aria-hidden", "true");
+    reserveTag.textContent = "ตัวจริงเต็ม • รับสำรอง";
+
     // Greyed-out diagonal "เต็มแล้ว" / "ไม่เปิดรับ" stamp overlay
     const fullOverlay = document.createElement("div");
     fullOverlay.className = "sport-full-overlay";
@@ -534,7 +740,7 @@ function renderSportSelectorCards() {
     ribbon.append(stampText, stampSub);
     fullOverlay.appendChild(ribbon);
 
-    media.append(img, checkBadge, fullOverlay);
+    media.append(img, reserveTag, checkBadge, fullOverlay);
 
     const body = document.createElement("div");
     body.className = "sport-card-body";
@@ -594,29 +800,38 @@ function updateSportCardQuotaUI({ autoDeselectUnavailable = true, notifyOnDesele
     const countSpan = card.querySelector(`[data-sport-id="${sport.id}"].sport-live-count`);
     const barFill = card.querySelector(`[data-quota-fill="${sport.id}"]`);
     const pillsWrap = card.querySelector(`[data-quota-pills="${sport.id}"]`);
+    const reserveTag = card.querySelector(".sport-reserve-tag");
     const stampText = card.querySelector(".sport-full-stamp-text");
     const stampSub = card.querySelector(".sport-full-stamp-sub");
+
+    const avail = getCardAvailability(status, selectedGender);
 
     // 1. Update summary count & progress bar
     const ratio = status.capacity > 0 ? Math.min(100, Math.round((status.usedTotal / status.capacity) * 100)) : 100;
     if (countSpan) {
-      countSpan.textContent =
-        status.isFullOverall
-          ? `เต็ม ${status.usedTotal}/${status.capacity}`
-          : `สมัคร ${status.usedTotal}/${status.capacity} คน`;
+      if (status.isFullOverall) {
+        countSpan.textContent = `เต็ม ${status.usedTotal}/${status.capacity}`;
+      } else if (status.reserveCapacity > 0) {
+        countSpan.textContent = `จริง ${status.mainUsedTotal}/${status.mainCapacity} • สำรอง ${status.reserveUsedTotal}/${status.reserveCapacity}`;
+      } else {
+        countSpan.textContent = `สมัคร ${status.usedTotal}/${status.capacity} คน`;
+      }
     }
     if (barFill) {
       barFill.style.width = `${ratio}%`;
-      barFill.classList.toggle("is-almost", !status.isFullOverall && ratio >= 80);
+      barFill.classList.toggle("is-reserve", !status.isFullOverall && (avail.isReserveOnly || status.isReserveOnlyOverall));
+      barFill.classList.toggle("is-almost", !status.isFullOverall && !avail.isReserveOnly && !status.isReserveOnlyOverall && ratio >= 80);
       barFill.classList.toggle("is-full", status.isFullOverall);
     }
 
-    // 2. Render per-gender / mode breakdown pills
+    // 2. Render per-gender / mode breakdown pills (Main + Reserve)
     if (pillsWrap) {
       pillsWrap.textContent = "";
       if (status.mode === "by_gender") {
         const visibleGenders = GENDERS.filter(
-          (g) => (status.limits[g] || 0) > 0 || (status.usedByGender[g] || 0) > 0,
+          (g) =>
+            (status.limits?.[g] || 0) + (status.reserveLimits?.[g] || 0) > 0 ||
+            (status.usedByGender?.[g] || 0) > 0,
         );
         if (visibleGenders.length === 0) {
           const closedTag = document.createElement("span");
@@ -625,34 +840,81 @@ function updateSportCardQuotaUI({ autoDeselectUnavailable = true, notifyOnDesele
           pillsWrap.appendChild(closedTag);
         } else {
           for (const g of visibleGenders) {
-            const lim = status.limits[g] || 0;
-            const used = status.usedByGender[g] || 0;
-            const gState = status.genderStatus[g];
+            const mainLim = status.limits?.[g] || 0;
+            const resLim = status.reserveLimits?.[g] || 0;
+            const capG = mainLim + resLim;
+            const usedG = status.usedByGender?.[g] || 0;
+            const mainUsedG = status.mainUsedByGender?.[g] ?? Math.min(usedG, mainLim);
+            const resUsedG = status.reserveUsedByGender?.[g] ?? Math.max(0, Math.min(usedG - mainLim, resLim));
+            const gState = status.genderStatus?.[g];
+            const nextRole = status.nextRoleByGender?.[g];
+
             const pill = document.createElement("span");
-            pill.className = `q-pill${gState === "full" || gState === "closed" ? " q-pill-full" : ""}${selectedGender === g ? " q-pill-mine" : ""}`;
-            pill.textContent =
-              gState === "full"
-                ? `${shortGenderLabel(g)} เต็ม (${used}/${lim})`
-                : `${shortGenderLabel(g)} ${used}/${lim}`;
+            const pillStateClass =
+              gState === "full" || gState === "closed"
+                ? " q-pill-full"
+                : nextRole === "reserve"
+                  ? " q-pill-reserve"
+                  : "";
+            pill.className = `q-pill${pillStateClass}${selectedGender === g ? " q-pill-mine" : ""}`;
+
+            if (gState === "full") {
+              pill.textContent = `${shortGenderLabel(g)} เต็ม (${usedG}/${capG})`;
+            } else if (nextRole === "reserve") {
+              pill.textContent = `${shortGenderLabel(g)} จริงเต็ม • สำรอง ${resUsedG}/${resLim}`;
+            } else if (resLim > 0) {
+              pill.textContent = `${shortGenderLabel(g)} จริง ${mainUsedG}/${mainLim} • สำรอง ${resUsedG}/${resLim}`;
+            } else {
+              pill.textContent = `${shortGenderLabel(g)} จริง ${mainUsedG}/${mainLim}`;
+            }
             pillsWrap.appendChild(pill);
           }
         }
       } else {
-        const rulePill = document.createElement("span");
-        rulePill.className = `q-pill${status.isFullOverall ? " q-pill-full" : " q-pill-open"}`;
         const ruleLabel = formatAllowedGendersLabel(status.allowedGenders);
-        rulePill.textContent = status.isFullOverall
-          ? `${ruleLabel} • เต็มแล้ว`
-          : `${ruleLabel} • ว่าง ${status.remainingTotal} ที่`;
-        pillsWrap.appendChild(rulePill);
+        if (status.isFullOverall) {
+          const fullPill = document.createElement("span");
+          fullPill.className = "q-pill q-pill-full";
+          fullPill.textContent = `${ruleLabel} • เต็มแล้ว (${status.usedTotal}/${status.capacity})`;
+          pillsWrap.appendChild(fullPill);
+        } else {
+          const rulePill = document.createElement("span");
+          rulePill.className = "q-pill";
+          rulePill.textContent = ruleLabel;
+          pillsWrap.appendChild(rulePill);
+
+          const mainPill = document.createElement("span");
+          mainPill.className = `q-pill ${status.mainRemainingTotal === 0 ? "q-pill-full" : "q-pill-open"}`;
+          mainPill.textContent =
+            status.mainRemainingTotal === 0
+              ? `ตัวจริง เต็ม (${status.mainUsedTotal}/${status.mainCapacity})`
+              : `ตัวจริง ${status.mainUsedTotal}/${status.mainCapacity}`;
+          pillsWrap.appendChild(mainPill);
+
+          if (status.reserveCapacity > 0) {
+            const resPill = document.createElement("span");
+            resPill.className = `q-pill ${
+              status.reserveRemainingTotal === 0
+                ? "q-pill-full"
+                : status.mainRemainingTotal === 0
+                  ? "q-pill-reserve"
+                  : ""
+            }`;
+            resPill.textContent = `สำรอง ${status.reserveUsedTotal}/${status.reserveCapacity}`;
+            pillsWrap.appendChild(resPill);
+          }
+        }
       }
     }
 
-    // 3. Apply greyed-out + "เต็มแล้ว" / "ไม่เปิดรับ" diagonal stamp effect
-    const avail = getCardAvailability(status, selectedGender);
+    // 3. Apply greyed-out + "เต็มแล้ว" / "ไม่เปิดรับ" or reserve-only styling
     card.classList.toggle("is-full", !avail.selectable);
     card.classList.toggle("is-gender-closed", avail.stateClass.includes("is-gender-closed"));
+    card.classList.toggle("is-reserve-only", avail.selectable && avail.isReserveOnly);
 
+    if (reserveTag) {
+      reserveTag.textContent = avail.reserveLabel || "ตัวจริงเต็ม • รับสำรอง";
+    }
     if (stampText) stampText.textContent = avail.stampText || "เต็มแล้ว";
     if (stampSub) stampSub.textContent = avail.stampSub || "โควต้าเต็มครบแล้ว";
 
@@ -676,14 +938,19 @@ function updateSportCardQuotaUI({ autoDeselectUnavailable = true, notifyOnDesele
       el.quotaGenderNotice.className = "quota-notice-bar is-warn";
       el.quotaGenderNotice.textContent = `⚠️ ยกเลิกการเลือกอัตโนมัติสำหรับเพศ${selectedGender}: ${deselectedReasons.join(" • ")}`;
     } else if (selectedGender) {
-      const openCount = SPORTS.filter((sp) =>
-        getCardAvailability(state.quotaStatus?.[sp.id], selectedGender).selectable,
-      ).length;
+      const availList = SPORTS.map((sp) => getCardAvailability(state.quotaStatus?.[sp.id], selectedGender));
+      const openCount = availList.filter((a) => a.selectable).length;
+      const reserveOnlyCount = availList.filter((a) => a.selectable && a.isReserveOnly).length;
+      const mainOpenCount = openCount - reserveOnlyCount;
+
       el.quotaGenderNotice.className = "quota-notice-bar is-info";
-      el.quotaGenderNotice.textContent =
-        openCount > 0
-          ? `✨ แสดงโควต้าสำหรับเพศ${selectedGender} — เปิดรับอยู่ ${openCount} ชนิดกีฬา (การ์ดสีเทาคือเต็มแล้วหรือไม่เปิดรับเพศนี้)`
-          : `⛔ ขณะนี้กีฬาทุกชนิดเต็มหรือไม่เปิดรับสำหรับเพศ${selectedGender}`;
+      if (openCount === 0) {
+        el.quotaGenderNotice.textContent = `⛔ ขณะนี้กีฬาทุกชนิดเต็มหรือไม่เปิดรับสำหรับเพศ${selectedGender}`;
+      } else if (reserveOnlyCount > 0) {
+        el.quotaGenderNotice.textContent = `✨ แสดงโควต้าสำหรับเพศ${selectedGender} — เปิดรับ ${openCount} กีฬา (ว่างตัวจริง ${mainOpenCount} • รับเฉพาะตัวสำรอง ${reserveOnlyCount})`;
+      } else {
+        el.quotaGenderNotice.textContent = `✨ แสดงโควต้าสำหรับเพศ${selectedGender} — เปิดรับอยู่ ${openCount} ชนิดกีฬา (การ์ดสีเทาคือเต็มแล้วหรือไม่เปิดรับเพศนี้)`;
+      }
     } else {
       el.quotaGenderNotice.className = "quota-notice-bar hidden";
       el.quotaGenderNotice.textContent = "";
@@ -705,17 +972,22 @@ function renderHeroQuotaPills() {
     const st = state.quotaStatus?.[sport.id];
     const pill = document.createElement("span");
     const isFull = Boolean(st?.isFullOverall);
-    pill.className = `hero-q-pill${isFull ? " is-full" : ""}`;
+    const isReserveOnly = Boolean(st?.isReserveOnlyOverall);
+    pill.className = `hero-q-pill${isFull ? " is-full" : isReserveOnly ? " is-reserve" : ""}`;
 
     const dot = document.createElement("span");
     dot.className = "hero-q-dot";
-    dot.style.background = isFull ? "#9CA3AF" : sport.accent;
+    dot.style.background = isFull ? "#9CA3AF" : isReserveOnly ? "#D97706" : sport.accent;
 
     const text = document.createElement("span");
     if (!st) {
       text.textContent = sport.shortName;
     } else if (isFull) {
       text.textContent = `${sport.shortName}: เต็มแล้ว`;
+    } else if (isReserveOnly) {
+      text.textContent = `${sport.shortName}: รับสำรอง ${st.reserveRemainingTotal}/${st.reserveCapacity}`;
+    } else if (st.reserveCapacity > 0) {
+      text.textContent = `${sport.shortName}: จริงว่าง ${st.mainRemainingTotal}/${st.mainCapacity} • สำรอง ${st.reserveRemainingTotal}/${st.reserveCapacity}`;
     } else {
       text.textContent = `${sport.shortName}: ว่าง ${st.remainingTotal}/${st.capacity}`;
     }
@@ -747,17 +1019,23 @@ function updateSelectedSportsSummary() {
     return;
   }
 
-  const shortNames = selected.map((name) => SPORT_BY_NAME.get(name)?.shortName || name);
+  const selectedGender = getSelectedGender();
+  const formattedNames = selected.map((name) => {
+    const info = SPORT_BY_NAME.get(name);
+    const short = info?.shortName || name;
+    const avail = info ? getCardAvailability(state.quotaStatus?.[info.id], selectedGender) : null;
+    return avail?.isReserveOnly ? `${short} (สำรอง)` : short;
+  });
   el.selectedSummary.textContent = "";
   const strong = document.createElement("strong");
   strong.textContent = `เลือกแล้ว ${selected.length} กีฬา: `;
-  el.selectedSummary.append(strong, document.createTextNode(shortNames.join(" • ")));
+  el.selectedSummary.append(strong, document.createTextNode(formattedNames.join(" • ")));
 
   if (el.submitSportsSummary) {
     el.submitSportsSummary.textContent = "";
     const s2 = document.createElement("strong");
     s2.textContent = `พร้อมลงแข่ง ${selected.length} กีฬา: `;
-    el.submitSportsSummary.append(s2, document.createTextNode(shortNames.join(" • ")));
+    el.submitSportsSummary.append(s2, document.createTextNode(formattedNames.join(" • ")));
   }
 
   if (el.scrollToInfoBtn) el.scrollToInfoBtn.classList.remove("hidden");
@@ -772,9 +1050,14 @@ function updateSelectedSportsSummary() {
     wrap.className = "sport-badges";
     for (const spName of selected) {
       const info = SPORT_BY_NAME.get(spName);
+      const avail = info ? getCardAvailability(state.quotaStatus?.[info.id], selectedGender) : null;
       const pill = document.createElement("span");
-      pill.className = `sport-badge ${info ? info.badgeClass : "sport-badge-3"}`;
-      pill.textContent = info ? info.shortName : spName;
+      pill.className = `sport-badge ${info ? info.badgeClass : "sport-badge-3"}${avail?.isReserveOnly ? " is-reserve-badge" : ""}`;
+      pill.textContent = info
+        ? avail?.isReserveOnly
+          ? `${info.shortName} • สำรอง`
+          : info.shortName
+        : spName;
       wrap.appendChild(pill);
     }
     el.chosenSportsBanner.appendChild(wrap);
@@ -919,7 +1202,7 @@ async function handleFormSubmit(e) {
     if (Array.isArray(data.registrations) && data.summary) {
       applyServerData(data);
     } else if (saved) {
-      state.registrations = [saved, ...state.registrations];
+      state.registrations = annotateRegistrationsLocally([saved, ...state.registrations], state.quotas);
       if (data.summary) {
         state.summary = data.summary;
       } else {
@@ -954,11 +1237,18 @@ function resetForm() {
   );
 }
 
+function formatSportRoleSuffix(roleInfo) {
+  if (!roleInfo) return "";
+  if (roleInfo.role === "reserve") return ` (ตัวสำรอง #${roleInfo.slotNumber})`;
+  if (roleInfo.role === "overflow") return " (เกินโควต้า)";
+  return ` (ตัวจริง #${roleInfo.slotNumber})`;
+}
+
 function openSuccessModal(record, mode) {
   el.successSubtitle.textContent =
     mode === "demo"
       ? "บันทึกในโหมดทดสอบเรียบร้อยแล้ว (ยังไม่ได้เชื่อมต่อระบบฐานข้อมูลจริง)"
-      : "บันทึกข้อมูลของคุณเรียบร้อยแล้ว ยินดีต้อนรับสู่ทัพ Moonfire Empire 🔥";
+      : "บันทึกข้อมูลของคุณเรียบร้อยแล้ว ยินดีต้อนรับสู่ระบบแสวงหานักกีฬาฮาเฮทีมสีแดง 🔥";
 
   el.successSummaryBox.textContent = "";
   const rows = [
@@ -968,7 +1258,9 @@ function openSuccessModal(record, mode) {
     ["เบอร์โทร (แสดงแบบซ่อน)", record.maskedPhone],
     [
       "กีฬาที่สมัคร",
-      record.sports.map((s) => SPORT_BY_NAME.get(s)?.shortName || s).join(", "),
+      record.sports
+        .map((s) => `${SPORT_BY_NAME.get(s)?.shortName || s}${formatSportRoleSuffix(record.sportRoles?.[s])}`)
+        .join(", "),
     ],
   ];
 
@@ -1040,10 +1332,14 @@ function applyServerData(data) {
   state.mode = data.mode || "live";
   state.configured = Boolean(data.configured);
   state.updatedAt = data.updatedAt || "-";
-  state.registrations = Array.isArray(data.registrations) ? data.registrations : [];
   if (data.quotas && typeof data.quotas === "object") {
     state.quotas = data.quotas;
   }
+  const rawRegs = Array.isArray(data.registrations) ? data.registrations : [];
+  state.registrations =
+    rawRegs.length > 0 && rawRegs[0]?.sportRoles
+      ? rawRegs
+      : annotateRegistrationsLocally(rawRegs, state.quotas);
   if (data.summary) {
     state.summary = data.summary;
   } else {
@@ -1162,6 +1458,11 @@ function renderCharts() {
   const s = state.summary;
   const sportLabels = SPORTS.map((sp) => sp.shortName);
   const sportData = SPORTS.map((sp) => s.sportCounts[sp.name] || 0);
+  const mainData = SPORTS.map((sp, i) => state.quotaStatus?.[sp.id]?.mainUsedTotal ?? sportData[i]);
+  const reserveData = SPORTS.map((sp) => {
+    const st = state.quotaStatus?.[sp.id];
+    return st ? (st.reserveUsedTotal || 0) + (st.overflowUsedTotal || 0) : 0;
+  });
   const sportColors = SPORTS.map((sp) => sp.accent);
 
   const genderLabels = GENDERS;
@@ -1172,7 +1473,11 @@ function renderCharts() {
     renderFallbackBars(
       el.sportsChartCanvas,
       el.sportsChartFallback,
-      SPORTS.map((sp, i) => ({ label: sp.shortName, value: sportData[i], color: sp.accent })),
+      SPORTS.map((sp, i) => ({
+        label: `${sp.shortName} (จริง ${mainData[i]} • สำรอง ${reserveData[i]})`,
+        value: sportData[i],
+        color: sp.accent,
+      })),
     );
     renderFallbackBars(
       el.genderChartCanvas,
@@ -1187,9 +1492,10 @@ function renderCharts() {
   el.genderChartCanvas.classList.remove("hidden");
   el.genderChartFallback.classList.add("hidden");
 
-  // 1. Sports Bar Chart
+  // 1. Sports Stacked Bar Chart (Main vs Reserve)
   if (state.sportsChart) {
-    state.sportsChart.data.datasets[0].data = sportData;
+    state.sportsChart.data.datasets[0].data = mainData;
+    state.sportsChart.data.datasets[1].data = reserveData;
     state.sportsChart.update("none");
   } else {
     state.sportsChart = new window.Chart(el.sportsChartCanvas, {
@@ -1198,10 +1504,18 @@ function renderCharts() {
         labels: sportLabels,
         datasets: [
           {
-            label: "จำนวนผู้สมัคร (คน)",
-            data: sportData,
+            label: "ตัวจริง (คน)",
+            data: mainData,
             backgroundColor: sportColors,
-            borderRadius: 12,
+            borderRadius: 10,
+            borderSkipped: false,
+            maxBarThickness: 58,
+          },
+          {
+            label: "ตัวสำรอง (คน)",
+            data: reserveData,
+            backgroundColor: "#F59E0B",
+            borderRadius: 10,
             borderSkipped: false,
             maxBarThickness: 58,
           },
@@ -1211,7 +1525,17 @@ function renderCharts() {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: { display: false },
+          legend: {
+            display: true,
+            position: "top",
+            align: "end",
+            labels: {
+              usePointStyle: true,
+              boxWidth: 10,
+              font: { family: "Prompt", size: 12 },
+              color: "#2B181C",
+            },
+          },
           tooltip: {
             backgroundColor: "#2B181C",
             titleFont: { family: "Prompt", size: 13 },
@@ -1224,16 +1548,30 @@ function renderCharts() {
               label(ctx) {
                 const sp = SPORTS[ctx.dataIndex];
                 const st = sp ? state.quotaStatus?.[sp.id] : null;
-                if (st && st.capacity > 0) {
-                  return ` ผู้สมัคร: ${ctx.parsed.y}/${st.capacity} คน (ว่าง ${st.remainingTotal} ที่)`;
+                if (ctx.datasetIndex === 0) {
+                  return st
+                    ? ` ตัวจริง: ${st.mainUsedTotal}/${st.mainCapacity} คน`
+                    : ` ตัวจริง: ${ctx.parsed.y} คน`;
                 }
-                return ` ผู้สมัคร: ${ctx.parsed.y} คน`;
+                return st
+                  ? ` ตัวสำรอง: ${st.reserveUsedTotal}/${st.reserveCapacity} คน`
+                  : ` ตัวสำรอง: ${ctx.parsed.y} คน`;
+              },
+              afterBody(items) {
+                const idx = items[0]?.dataIndex ?? 0;
+                const sp = SPORTS[idx];
+                const st = sp ? state.quotaStatus?.[sp.id] : null;
+                if (st && st.capacity > 0) {
+                  return ` รวมทั้งหมด: ${st.usedTotal}/${st.capacity} คน (ว่าง ${st.remainingTotal} ที่)`;
+                }
+                return "";
               },
             },
           },
         },
         scales: {
           y: {
+            stacked: true,
             beginAtZero: true,
             ticks: {
               stepSize: 1,
@@ -1244,6 +1582,7 @@ function renderCharts() {
             grid: { color: "rgba(240, 220, 210, 0.7)" },
           },
           x: {
+            stacked: true,
             ticks: {
               font: { family: "Mali", size: 13, weight: "600" },
               color: "#2B181C",
@@ -1498,10 +1837,29 @@ function renderTable() {
     badgesWrap.className = "sport-badges";
     for (const spName of reg.sports || []) {
       const info = SPORT_BY_NAME.get(spName);
+      const roleInfo = reg.sportRoles?.[spName];
       const spBadge = document.createElement("span");
-      spBadge.className = `sport-badge ${info ? info.badgeClass : "sport-badge-3"}`;
-      spBadge.textContent = info ? info.shortName : spName;
-      spBadge.title = spName;
+      const roleClass =
+        roleInfo?.role === "reserve"
+          ? " is-reserve-badge"
+          : roleInfo?.role === "overflow"
+            ? " is-overflow-badge"
+            : "";
+      spBadge.className = `sport-badge ${info ? info.badgeClass : "sport-badge-3"}${roleClass}`;
+      const baseText = info ? info.shortName : spName;
+      if (roleInfo?.role === "reserve") {
+        spBadge.textContent = `${baseText} • สำรอง #${roleInfo.slotNumber}`;
+        spBadge.title = `${spName} — ตัวสำรอง ลำดับที่ ${roleInfo.slotNumber}`;
+      } else if (roleInfo?.role === "overflow") {
+        spBadge.textContent = `${baseText} • เกินโควต้า`;
+        spBadge.title = `${spName} — เกินโควต้าที่ตั้งไว้`;
+      } else if (roleInfo?.role === "main") {
+        spBadge.textContent = `${baseText} • ตัวจริง`;
+        spBadge.title = `${spName} — ตัวจริง ลำดับที่ ${roleInfo.slotNumber}`;
+      } else {
+        spBadge.textContent = baseText;
+        spBadge.title = spName;
+      }
       badgesWrap.appendChild(spBadge);
     }
     tdSports.appendChild(badgesWrap);

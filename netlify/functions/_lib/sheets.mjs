@@ -515,7 +515,7 @@ export async function deleteRegistrationFromSheet(config, {
  */
 export async function fetchQuotasFromSheet(config) {
   const token = await getAccessToken(config);
-  const range = encodeURIComponent(`${quoteTabName(QUOTA_SHEET_TAB)}!A1:H20`);
+  const range = encodeURIComponent(`${quoteTabName(QUOTA_SHEET_TAB)}!A1:J20`);
   const url = `${SHEETS_API_BASE}/${encodeURIComponent(config.sheetId)}/values/${range}?majorDimension=ROWS`;
 
   const resp = await fetch(url, {
@@ -585,7 +585,7 @@ export async function saveQuotasToSheet(config, quotasMap) {
   await ensureQuotaSheetExists(config, token);
 
   const rows = serializeQuotasToSheetRows(normalized);
-  const range = encodeURIComponent(`${quoteTabName(QUOTA_SHEET_TAB)}!A1:H${rows.length}`);
+  const range = encodeURIComponent(`${quoteTabName(QUOTA_SHEET_TAB)}!A1:J${rows.length}`);
   const writeUrl = `${SHEETS_API_BASE}/${encodeURIComponent(config.sheetId)}/values/${range}?valueInputOption=RAW`;
 
   const resp = await fetch(writeUrl, {

@@ -1,5 +1,6 @@
 import { SPORTS } from "./_lib/constants.mjs";
 import {
+  annotateRegistrationsWithRoles,
   checkRegistrationQuota,
   computeSportQuotaStatus,
   getDemoQuotas,
@@ -112,6 +113,7 @@ async function handleGet(request, config) {
   if (!config.configured) {
     const quotas = getDemoQuotas();
     const quotaStatus = computeSportQuotaStatus(demoStore, quotas);
+    const annotatedRegistrations = annotateRegistrationsWithRoles(demoStore, quotas);
     return jsonResponse(
       {
         ok: true,
@@ -121,7 +123,7 @@ async function handleGet(request, config) {
         summary: buildDashboardSummary(demoStore),
         quotas,
         quotaStatus,
-        registrations: demoStore,
+        registrations: annotatedRegistrations,
       },
       200,
       { "Cache-Control": "no-store" },
@@ -142,6 +144,7 @@ async function handleGet(request, config) {
     fetchQuotasFromSheet(config),
   ]);
   const quotaStatus = computeSportQuotaStatus(registrations, quotas);
+  const annotatedRegistrations = annotateRegistrationsWithRoles(registrations, quotas);
 
   const payload = {
     ok: true,
@@ -151,7 +154,7 @@ async function handleGet(request, config) {
     summary: buildDashboardSummary(registrations),
     quotas,
     quotaStatus,
-    registrations,
+    registrations: annotatedRegistrations,
   };
 
   cachedPayload = payload;
@@ -245,7 +248,7 @@ async function handlePost(request, config) {
           quotas,
           quotaStatus: quotaCheck.quotaStatus,
           summary: buildDashboardSummary(demoStore),
-          registrations: demoStore,
+          registrations: annotateRegistrationsWithRoles(demoStore, quotas),
         },
         409,
         { "Cache-Control": "no-store" },
@@ -255,6 +258,7 @@ async function handlePost(request, config) {
     demoStore.unshift(publicRecord);
     if (demoStore.length > 200) demoStore.pop();
     const nextQuotaStatus = computeSportQuotaStatus(demoStore, quotas);
+    const annotatedDemo = annotateRegistrationsWithRoles(demoStore, quotas);
 
     return jsonResponse(
       {
@@ -262,11 +266,11 @@ async function handlePost(request, config) {
         mode: "demo",
         configured: false,
         message: "บันทึกในโหมดทดสอบสำเร็จ (ยังไม่ได้เชื่อมต่อ Google Sheet จริง)",
-        registration: publicRecord,
+        registration: annotatedDemo[0],
         summary: buildDashboardSummary(demoStore),
         quotas,
         quotaStatus: nextQuotaStatus,
-        registrations: demoStore,
+        registrations: annotatedDemo,
       },
       201,
       { "Cache-Control": "no-store" },
@@ -297,7 +301,7 @@ async function handlePost(request, config) {
         quotas: liveQuotas,
         quotaStatus: quotaCheck.quotaStatus,
         summary: buildDashboardSummary(liveRegistrations),
-        registrations: liveRegistrations,
+        registrations: annotateRegistrationsWithRoles(liveRegistrations, liveQuotas),
       },
       409,
       { "Cache-Control": "no-store" },
@@ -318,6 +322,7 @@ async function handlePost(request, config) {
 
   const updatedRegistrations = [publicRecord, ...liveRegistrations];
   const updatedQuotaStatus = computeSportQuotaStatus(updatedRegistrations, liveQuotas);
+  const annotatedUpdated = annotateRegistrationsWithRoles(updatedRegistrations, liveQuotas);
 
   return jsonResponse(
     {
@@ -325,7 +330,7 @@ async function handlePost(request, config) {
       mode: "live",
       configured: true,
       message: "ลงทะเบียนนักกีฬาสำเร็จ!",
-      registration: publicRecord,
+      registration: annotatedUpdated[0],
       summary: buildDashboardSummary(updatedRegistrations),
       quotas: liveQuotas,
       quotaStatus: updatedQuotaStatus,

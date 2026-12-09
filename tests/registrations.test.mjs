@@ -15,6 +15,7 @@ import {
   SPORT_NAMES,
 } from "../netlify/functions/_lib/constants.mjs";
 import {
+  annotateRegistrationsWithRoles,
   checkRegistrationQuota,
   cloneDefaultQuotas,
   computeSportQuotaStatus,
@@ -104,38 +105,62 @@ test("validateRegistrationPayload enforces only ชาย and หญิง and r
   }
 });
 
-test("DEFAULT_SPORT_QUOTAS matches specified limits and parses both 7-col and legacy 8-col sheets", () => {
+test("DEFAULT_SPORT_QUOTAS matches main+reserve limits and parses 10-col, 7-col, and legacy 8-col sheets", () => {
+  // ชักเย่อ: ตัวจริง ชาย 5 สำรอง 3, ตัวจริง หญิง 10 สำรอง 3
   assert.equal(DEFAULT_SPORT_QUOTAS["tug-of-war"].mode, "by_gender");
-  assert.deepEqual(DEFAULT_SPORT_QUOTAS["tug-of-war"].limits, {
-    ชาย: 10,
-    หญิง: 20,
-  });
+  assert.deepEqual(DEFAULT_SPORT_QUOTAS["tug-of-war"].limits, { ชาย: 5, หญิง: 10 });
+  assert.deepEqual(DEFAULT_SPORT_QUOTAS["tug-of-war"].reserveLimits, { ชาย: 3, หญิง: 3 });
+  assert.equal(DEFAULT_SPORT_QUOTAS["tug-of-war"].totalLimit, 15);
+  assert.equal(DEFAULT_SPORT_QUOTAS["tug-of-war"].totalReserve, 6);
 
+  // กินวิบาก: ตัวจริง 5 ช/ญ, สำรอง 3 ช/ญ
   assert.equal(DEFAULT_SPORT_QUOTAS["eating-relay"].mode, "combined");
-  assert.equal(DEFAULT_SPORT_QUOTAS["eating-relay"].totalLimit, 10);
+  assert.equal(DEFAULT_SPORT_QUOTAS["eating-relay"].totalLimit, 5);
+  assert.equal(DEFAULT_SPORT_QUOTAS["eating-relay"].totalReserve, 3);
   assert.deepEqual(DEFAULT_SPORT_QUOTAS["eating-relay"].allowedGenders, ["ชาย", "หญิง"]);
 
-  assert.equal(DEFAULT_SPORT_QUOTAS["eggplant-golf"].mode, "by_gender");
-  assert.deepEqual(DEFAULT_SPORT_QUOTAS["eggplant-golf"].limits, {
-    ชาย: 6,
-    หญิง: 6,
-  });
-
+  // วิ่งสามขา: ตัวจริง 10 ช/ญ, สำรอง 4 ช/ญ
   assert.equal(DEFAULT_SPORT_QUOTAS["three-legged"].mode, "combined");
-  assert.equal(DEFAULT_SPORT_QUOTAS["three-legged"].totalLimit, 15);
+  assert.equal(DEFAULT_SPORT_QUOTAS["three-legged"].totalLimit, 10);
+  assert.equal(DEFAULT_SPORT_QUOTAS["three-legged"].totalReserve, 4);
   assert.deepEqual(DEFAULT_SPORT_QUOTAS["three-legged"].allowedGenders, ["ชาย", "หญิง"]);
 
-  // Round-trip 7-col serialization
+  // มะเขือตีกอล์ฟ: ตัวจริง ชาย 3 หญิง 3, สำรอง ชาย 2 หญิง 2
+  assert.equal(DEFAULT_SPORT_QUOTAS["eggplant-golf"].mode, "by_gender");
+  assert.deepEqual(DEFAULT_SPORT_QUOTAS["eggplant-golf"].limits, { ชาย: 3, หญิง: 3 });
+  assert.deepEqual(DEFAULT_SPORT_QUOTAS["eggplant-golf"].reserveLimits, { ชาย: 2, หญิง: 2 });
+  assert.equal(DEFAULT_SPORT_QUOTAS["eggplant-golf"].totalLimit, 6);
+  assert.equal(DEFAULT_SPORT_QUOTAS["eggplant-golf"].totalReserve, 4);
+
+  // Round-trip 10-col serialization (including reserve limits)
   const modified = cloneDefaultQuotas();
-  modified["tug-of-war"].limits["ชาย"] = 15;
-  modified["eating-relay"].totalLimit = 14;
+  modified["tug-of-war"].limits["ชาย"] = 7;
+  modified["tug-of-war"].reserveLimits["ชาย"] = 4;
+  modified["eating-relay"].totalLimit = 6;
+  modified["eating-relay"].totalReserve = 5;
   modified["eating-relay"].allowedGenders = ["หญิง"];
 
   const rows = serializeQuotasToSheetRows(modified);
+  assert.equal(rows[0].length, 10);
   const parsed = parseQuotaSheetRows(rows);
-  assert.equal(parsed["tug-of-war"].limits["ชาย"], 15);
-  assert.equal(parsed["eating-relay"].totalLimit, 14);
+  assert.equal(parsed["tug-of-war"].limits["ชาย"], 7);
+  assert.equal(parsed["tug-of-war"].reserveLimits["ชาย"], 4);
+  assert.equal(parsed["tug-of-war"].totalReserve, 7);
+  assert.equal(parsed["eating-relay"].totalLimit, 6);
+  assert.equal(parsed["eating-relay"].totalReserve, 5);
   assert.deepEqual(parsed["eating-relay"].allowedGenders, ["หญิง"]);
+
+  // Backward compatibility with previous 7-col SportQuotas tab (falls back to default reserves)
+  const old7ColRows = [
+    ["sportId", "sportName", "mode", "maleLimit", "femaleLimit", "totalLimit", "allowedGenders"],
+    ["tug-of-war", SPORT_NAMES[0], "by_gender", "6", "12", "18", "ชาย, หญิง"],
+    ["eating-relay", SPORT_NAMES[1], "combined", "3", "2", "7", "ชาย, หญิง"],
+  ];
+  const parsed7Col = parseQuotaSheetRows(old7ColRows);
+  assert.equal(parsed7Col["tug-of-war"].limits["ชาย"], 6);
+  assert.deepEqual(parsed7Col["tug-of-war"].reserveLimits, { ชาย: 3, หญิง: 3 });
+  assert.equal(parsed7Col["eating-relay"].totalLimit, 7);
+  assert.equal(parsed7Col["eating-relay"].totalReserve, 3);
 
   // Backward compatibility with legacy 8-col SportQuotas tab containing otherLimit
   const legacy8ColRows = [
@@ -145,61 +170,130 @@ test("DEFAULT_SPORT_QUOTAS matches specified limits and parses both 7-col and le
   ];
   const parsedLegacy = parseQuotaSheetRows(legacy8ColRows);
   assert.equal(parsedLegacy["eating-relay"].totalLimit, 12);
+  assert.equal(parsedLegacy["eating-relay"].totalReserve, 3);
   assert.deepEqual(parsedLegacy["eating-relay"].allowedGenders, ["ชาย", "หญิง"]);
   assert.equal(parsedLegacy["tug-of-war"].limits["ชาย"], 12);
   assert.equal(parsedLegacy["tug-of-war"].limits["หญิง"], 22);
   assert.equal(parsedLegacy["tug-of-war"].totalLimit, 34);
+  assert.deepEqual(parsedLegacy["tug-of-war"].reserveLimits, { ชาย: 3, หญิง: 3 });
 
-  // Validation rejects invalid quota values
+  // Validation rejects invalid main or reserve quota values
   const invalidPayload = validateQuotasUpdatePayload({
     quotas: { ...modified, "eating-relay": { ...modified["eating-relay"], totalLimit: -3 } },
   });
   assert.equal(invalidPayload.valid, false);
+
+  const invalidReservePayload = validateQuotasUpdatePayload({
+    quotas: { ...modified, "eating-relay": { ...modified["eating-relay"], totalReserve: -1 } },
+  });
+  assert.equal(invalidReservePayload.valid, false);
+
+  const invalidGenderReserve = validateQuotasUpdatePayload({
+    quotas: {
+      ...modified,
+      "eggplant-golf": {
+        ...modified["eggplant-golf"],
+        reserveLimits: { ชาย: -2, หญิง: 2 },
+      },
+    },
+  });
+  assert.equal(invalidGenderReserve.valid, false);
 });
 
-test("computeSportQuotaStatus and checkRegistrationQuota enforce per-gender and combined caps", () => {
+test("computeSportQuotaStatus, FIFO role annotation, and checkRegistrationQuota enforce main+reserve tiers", () => {
+  // Newest-first order (index 0 = latest, last index = earliest)
   const regs = [
-    ...Array.from({ length: 10 }, (_, i) => ({
+    // 6th male in tug-of-war (main 5 + reserve #1) & 6th in eating-relay (main 5 + reserve #1)
+    { id: "m-6", gender: "ชาย", sports: [SPORT_NAMES[0], SPORT_NAMES[1]] },
+    // 5 earlier males -> fills tug-of-war male main (5/5) & eating-relay combined main (5/5)
+    ...Array.from({ length: 5 }, (_, i) => ({
+      id: `m-${5 - i}`,
       gender: "ชาย",
-      sports: [SPORT_NAMES[0], SPORT_NAMES[1]], // fills tug-of-war male (10/10) & eating-relay combined (10/10)
-      id: `m-${i}`,
+      sports: [SPORT_NAMES[0], SPORT_NAMES[1]],
     })),
-    ...Array.from({ length: 6 }, (_, i) => ({
+    // 5 females in eggplant-golf -> fills female main (3) + female reserve (2) = 5/5 FULL
+    ...Array.from({ length: 5 }, (_, i) => ({
+      id: `f-${5 - i}`,
       gender: "หญิง",
-      sports: [SPORT_NAMES[3]], // fills eggplant-golf female (6/6)
-      id: `f-${i}`,
+      sports: [SPORT_NAMES[3]],
     })),
   ];
 
+  // Verify chronological FIFO role annotation
+  const annotated = annotateRegistrationsWithRoles(regs, DEFAULT_SPORT_QUOTAS);
+  const newestMale = annotated.find((r) => r.id === "m-6");
+  const earliestMale = annotated.find((r) => r.id === "m-1");
+  assert.equal(earliestMale.sportRoles[SPORT_NAMES[0]].role, "main");
+  assert.equal(earliestMale.sportRoles[SPORT_NAMES[0]].slotNumber, 1);
+  assert.equal(newestMale.sportRoles[SPORT_NAMES[0]].role, "reserve");
+  assert.equal(newestMale.sportRoles[SPORT_NAMES[0]].slotNumber, 1);
+  assert.equal(newestMale.sportRoles[SPORT_NAMES[1]].role, "reserve");
+  assert.equal(newestMale.sportRoles[SPORT_NAMES[1]].slotNumber, 1);
+
+  const earliestFemaleGolf = annotated.find((r) => r.id === "f-1");
+  const fifthFemaleGolf = annotated.find((r) => r.id === "f-5");
+  assert.equal(earliestFemaleGolf.sportRoles[SPORT_NAMES[3]].role, "main");
+  assert.equal(earliestFemaleGolf.sportRoles[SPORT_NAMES[3]].slotNumber, 1);
+  assert.equal(fifthFemaleGolf.sportRoles[SPORT_NAMES[3]].role, "reserve");
+  assert.equal(fifthFemaleGolf.sportRoles[SPORT_NAMES[3]].slotNumber, 2);
+
   const status = computeSportQuotaStatus(regs, DEFAULT_SPORT_QUOTAS);
-  assert.equal(status["tug-of-war"].genderStatus["ชาย"], "full");
+
+  // tug-of-war male: 5/5 main, 1/3 reserve -> STILL OPEN in reserve phase
+  assert.equal(status["tug-of-war"].mainUsedByGender["ชาย"], 5);
+  assert.equal(status["tug-of-war"].reserveUsedByGender["ชาย"], 1);
+  assert.equal(status["tug-of-war"].reserveRemainingByGender["ชาย"], 2);
+  assert.equal(status["tug-of-war"].genderStatus["ชาย"], "open");
+  assert.equal(status["tug-of-war"].nextRoleByGender["ชาย"], "reserve");
   assert.equal(status["tug-of-war"].genderStatus["หญิง"], "open");
-  assert.equal(status["tug-of-war"].isFullOverall, false);
+  assert.equal(status["tug-of-war"].nextRoleByGender["หญิง"], "main");
+  assert.equal(status["tug-of-war"].capacity, 21);
 
-  assert.equal(status["eating-relay"].isFullOverall, true);
-  assert.equal(status["eating-relay"].remainingTotal, 0);
+  // eating-relay combined: 5/5 main, 1/3 reserve -> reserve-only overall
+  assert.equal(status["eating-relay"].mainUsedTotal, 5);
+  assert.equal(status["eating-relay"].reserveUsedTotal, 1);
+  assert.equal(status["eating-relay"].reserveRemainingTotal, 2);
+  assert.equal(status["eating-relay"].isFullOverall, false);
+  assert.equal(status["eating-relay"].isReserveOnlyOverall, true);
+  assert.equal(status["eating-relay"].nextRoleByGender["หญิง"], "reserve");
 
+  // eggplant-golf female: 3 main + 2 reserve = 5/5 -> FULL; male still OPEN (main)
   assert.equal(status["eggplant-golf"].genderStatus["หญิง"], "full");
+  assert.equal(status["eggplant-golf"].nextRoleByGender["หญิง"], "full");
   assert.equal(status["eggplant-golf"].genderStatus["ชาย"], "open");
+  assert.equal(status["eggplant-golf"].nextRoleByGender["ชาย"], "main");
+  assert.equal(status["eggplant-golf"].capacity, 10);
 
-  assert.equal(status["three-legged"].genderStatus["ชาย"], "open");
-  assert.equal(status["three-legged"].genderStatus["หญิง"], "open");
-  assert.equal(status["three-legged"].remainingTotal, 15);
+  // three-legged combined: 0/10 main, 0/4 reserve = 14 remaining
+  assert.equal(status["three-legged"].mainCapacity, 10);
+  assert.equal(status["three-legged"].reserveCapacity, 4);
+  assert.equal(status["three-legged"].remainingTotal, 14);
 
-  const maleTug = checkRegistrationQuota([SPORT_NAMES[0]], "ชาย", regs, DEFAULT_SPORT_QUOTAS);
-  assert.equal(maleTug.allowed, false);
-  assert.equal(maleTug.issues[0].reason, "quota_full");
-
-  const femaleTug = checkRegistrationQuota([SPORT_NAMES[0]], "หญิง", regs, DEFAULT_SPORT_QUOTAS);
-  assert.equal(femaleTug.allowed, true);
-
-  const femaleEating = checkRegistrationQuota([SPORT_NAMES[1]], "หญิง", regs, DEFAULT_SPORT_QUOTAS);
-  assert.equal(femaleEating.allowed, false);
+  // Registration checks
+  assert.equal(checkRegistrationQuota([SPORT_NAMES[0]], "ชาย", regs, DEFAULT_SPORT_QUOTAS).allowed, true);
+  assert.equal(checkRegistrationQuota([SPORT_NAMES[1]], "หญิง", regs, DEFAULT_SPORT_QUOTAS).allowed, true);
 
   const femaleGolf = checkRegistrationQuota([SPORT_NAMES[3]], "หญิง", regs, DEFAULT_SPORT_QUOTAS);
   assert.equal(femaleGolf.allowed, false);
-  const maleGolf = checkRegistrationQuota([SPORT_NAMES[3]], "ชาย", regs, DEFAULT_SPORT_QUOTAS);
-  assert.equal(maleGolf.allowed, true);
+  assert.equal(femaleGolf.issues[0].reason, "quota_full");
+  assert.match(femaleGolf.issues[0].message, /ตัวจริงและตัวสำรอง/);
+
+  assert.equal(checkRegistrationQuota([SPORT_NAMES[3]], "ชาย", regs, DEFAULT_SPORT_QUOTAS).allowed, true);
+
+  // Fill remaining 2 reserve slots on eating-relay (total 8/8) -> becomes completely full
+  const fullEatingRegs = [
+    { id: "e-8", gender: "หญิง", sports: [SPORT_NAMES[1]] },
+    { id: "e-7", gender: "หญิง", sports: [SPORT_NAMES[1]] },
+    ...regs,
+  ];
+  const fullEatingCheck = checkRegistrationQuota(
+    [SPORT_NAMES[1]],
+    "หญิง",
+    fullEatingRegs,
+    DEFAULT_SPORT_QUOTAS,
+  );
+  assert.equal(fullEatingCheck.allowed, false);
+  assert.equal(fullEatingCheck.quotaStatus["eating-relay"].isFullOverall, true);
 });
 
 test("mapSheetRowsToPublicRecords masks phone, never exposes raw phone, and normalizes legacy sport 2", () => {
@@ -288,6 +382,11 @@ test("Encoded portal URLs hide admin, survey hides portal link, and third gender
       ["portal.js", portalJs],
     ]) {
       assert.equal(content.includes("เพศทางเลือก"), false, `${name} must not contain เพศทางเลือก`);
+      assert.equal(
+        content.includes("ระบบแสวงหานักกีฬาฮาเฮทีมสีแดง"),
+        true,
+        `${name} must display updated system name ระบบแสวงหานักกีฬาฮาเฮทีมสีแดง`,
+      );
     }
 
     for (const oldPath of [
@@ -340,12 +439,19 @@ test("End-to-end HTTP server serves assets, masks phones, and rejects non-binary
     const data1 = await get1.json();
     assert.equal(data1.ok, true);
     assert.ok(Array.isArray(data1.registrations));
-    assert.equal(data1.quotaStatus["tug-of-war"].limits["ชาย"], 10);
-    assert.equal(data1.quotaStatus["tug-of-war"].limits["หญิง"], 20);
-    assert.equal(data1.quotaStatus["eating-relay"].totalLimit, 10);
-    assert.equal(data1.quotaStatus["eggplant-golf"].limits["ชาย"], 6);
-    assert.equal(data1.quotaStatus["eggplant-golf"].limits["หญิง"], 6);
-    assert.equal(data1.quotaStatus["three-legged"].totalLimit, 15);
+    assert.equal(data1.quotaStatus["tug-of-war"].limits["ชาย"], 5);
+    assert.equal(data1.quotaStatus["tug-of-war"].reserveLimits["ชาย"], 3);
+    assert.equal(data1.quotaStatus["tug-of-war"].limits["หญิง"], 10);
+    assert.equal(data1.quotaStatus["tug-of-war"].reserveLimits["หญิง"], 3);
+    assert.equal(data1.quotaStatus["eating-relay"].totalLimit, 5);
+    assert.equal(data1.quotaStatus["eating-relay"].totalReserve, 3);
+    assert.equal(data1.quotaStatus["eggplant-golf"].limits["ชาย"], 3);
+    assert.equal(data1.quotaStatus["eggplant-golf"].reserveLimits["ชาย"], 2);
+    assert.equal(data1.quotaStatus["eggplant-golf"].limits["หญิง"], 3);
+    assert.equal(data1.quotaStatus["eggplant-golf"].reserveLimits["หญิง"], 2);
+    assert.equal(data1.quotaStatus["three-legged"].totalLimit, 10);
+    assert.equal(data1.quotaStatus["three-legged"].totalReserve, 4);
+    assert.ok(data1.registrations[0].sportRoles, "registrations must include sportRoles");
     const beforeCount = data1.registrations.length;
 
     // Removed gender "เพศทางเลือก" must now return 400 validation error
@@ -383,6 +489,7 @@ test("End-to-end HTTP server serves assets, masks phones, and rejects non-binary
     assert.equal(postJson.ok, true);
     assert.equal(postJson.registration.maskedPhone, "08x-xxx-4567");
     assert.equal("phone" in postJson.registration, false);
+    assert.equal(postJson.registration.sportRoles[SPORT_NAMES[0]].role, "main");
 
     const get2 = await fetch(`${base}/api/registrations?fresh=1`);
     const get2Text = await get2.text();
@@ -466,9 +573,10 @@ test("Encoded portal API protects phones, supports CRUD, and dynamically updates
       assert.equal(r.status, 401, `${method} without token must be 401`);
     }
 
-    // Staff closes male quota on eggplant-golf -> male registration returns 409
+    // Staff closes both main and reserve male quota on eggplant-golf -> male registration returns 409
     const closedMaleQuotas = cloneDefaultQuotas();
     closedMaleQuotas["eggplant-golf"].limits["ชาย"] = 0;
+    closedMaleQuotas["eggplant-golf"].reserveLimits["ชาย"] = 0;
 
     const quotaUpdateResp = await fetch(`${base}${PORTAL_API_PATH}`, {
       method: "PUT",
@@ -496,9 +604,10 @@ test("Encoded portal API protects phones, supports CRUD, and dynamically updates
     });
     assert.equal(maleBlockedGolf.status, 409);
 
-    // Staff re-opens male quota on eggplant-golf -> male registration succeeds 201
-    const reopenedQuotas = cloneDefaultQuotas();
-    reopenedQuotas["eggplant-golf"].limits["ชาย"] = 10;
+    // Staff opens ONLY reserve slots for male on eggplant-golf (main=0, reserve=2) -> male registers as reserve #1
+    const reserveOnlyQuotas = cloneDefaultQuotas();
+    reserveOnlyQuotas["eggplant-golf"].limits["ชาย"] = 0;
+    reserveOnlyQuotas["eggplant-golf"].reserveLimits["ชาย"] = 2;
     const reopenResp = await fetch(`${base}${PORTAL_API_PATH}`, {
       method: "PUT",
       headers: {
@@ -507,25 +616,28 @@ test("Encoded portal API protects phones, supports CRUD, and dynamically updates
       },
       body: JSON.stringify({
         action: "updateQuotas",
-        quotas: reopenedQuotas,
+        quotas: reserveOnlyQuotas,
       }),
     });
     assert.equal(reopenResp.status, 200);
 
-    const maleAllowedGolf = await fetch(`${base}/api/registrations`, {
+    const maleReserveGolf = await fetch(`${base}/api/registrations`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        fullName: "นายทดสอบ กอล์ฟเปิดเพิ่ม",
+        fullName: "นายทดสอบ กอล์ฟสำรอง",
         department: "ไอที",
         gender: "ชาย",
         phone: "0812345679",
         sports: [SPORT_NAMES[3]],
       }),
     });
-    assert.equal(maleAllowedGolf.status, 201);
+    assert.equal(maleReserveGolf.status, 201);
+    const reserveGolfJson = await maleReserveGolf.json();
+    assert.equal(reserveGolfJson.registration.sportRoles[SPORT_NAMES[3]].role, "reserve");
+    assert.equal(reserveGolfJson.registration.sportRoles[SPORT_NAMES[3]].slotNumber, 1);
 
-    // Staff saves a SINGLE sport card (eating-relay -> totalLimit 25) without altering other 3 sports
+    // Staff saves a SINGLE sport card (eating-relay -> totalLimit 12, totalReserve 6) without altering other 3 sports
     const singleSaveResp = await fetch(`${base}${PORTAL_API_PATH}`, {
       method: "PUT",
       headers: {
@@ -538,8 +650,10 @@ test("Encoded portal API protects phones, supports CRUD, and dynamically updates
         quota: {
           sportId: "eating-relay",
           mode: "combined",
-          limits: { ชาย: 5, หญิง: 5 },
-          totalLimit: 25,
+          limits: { ชาย: 6, หญิง: 6 },
+          reserveLimits: { ชาย: 3, หญิง: 3 },
+          totalLimit: 12,
+          totalReserve: 6,
           allowedGenders: ["ชาย", "หญิง"],
         },
       }),
@@ -547,13 +661,17 @@ test("Encoded portal API protects phones, supports CRUD, and dynamically updates
     assert.equal(singleSaveResp.status, 200);
     const singleSaved = await singleSaveResp.json();
     assert.equal(singleSaved.savedSportId, "eating-relay");
-    assert.equal(singleSaved.quotas["eating-relay"].totalLimit, 25);
-    assert.equal(singleSaved.quotas["eggplant-golf"].limits["ชาย"], 10); // preserved previous change
-    assert.equal(singleSaved.quotas["tug-of-war"].limits["ชาย"], 10); // preserved default
+    assert.equal(singleSaved.quotas["eating-relay"].totalLimit, 12);
+    assert.equal(singleSaved.quotas["eating-relay"].totalReserve, 6);
+    assert.equal(singleSaved.quotas["eggplant-golf"].limits["ชาย"], 0); // preserved previous change
+    assert.equal(singleSaved.quotas["eggplant-golf"].reserveLimits["ชาย"], 2); // preserved previous change
+    assert.equal(singleSaved.quotas["tug-of-war"].limits["ชาย"], 5); // preserved default
+    assert.equal(singleSaved.quotas["tug-of-war"].reserveLimits["ชาย"], 3); // preserved default
 
-    // Verify public fresh GET immediately sees single-sport saved quota
+    // Verify public fresh GET immediately sees single-sport saved main+reserve quota
     const pubAfterSingle = await (await fetch(`${base}/api/registrations?fresh=1`)).json();
-    assert.equal(pubAfterSingle.quotas["eating-relay"].totalLimit, 25);
+    assert.equal(pubAfterSingle.quotas["eating-relay"].totalLimit, 12);
+    assert.equal(pubAfterSingle.quotas["eating-relay"].totalReserve, 6);
 
     // Staff CRUD: CREATE -> UPDATE -> DELETE
     const createResp = await fetch(`${base}${PORTAL_API_PATH}`, {

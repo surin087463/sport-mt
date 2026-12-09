@@ -6,6 +6,7 @@ import {
 } from "./_lib/admin-auth.mjs";
 import { SPORTS } from "./_lib/constants.mjs";
 import {
+  annotateRegistrationsWithRoles,
   computeSportQuotaStatus,
   getDemoQuotas,
   setDemoQuotas,
@@ -166,6 +167,7 @@ async function buildPortalListPayload(config) {
   if (!config.configured) {
     const quotas = getDemoQuotas();
     const quotaStatus = computeSportQuotaStatus(demoPortalRecords, quotas);
+    const annotated = annotateRegistrationsWithRoles(demoPortalRecords, quotas);
     return {
       ok: true,
       mode: "demo",
@@ -174,7 +176,7 @@ async function buildPortalListPayload(config) {
       summary: buildDashboardSummary(demoPortalRecords),
       quotas,
       quotaStatus,
-      registrations: demoPortalRecords,
+      registrations: annotated,
     };
   }
 
@@ -183,6 +185,7 @@ async function buildPortalListPayload(config) {
     fetchQuotasFromSheet(config),
   ]);
   const quotaStatus = computeSportQuotaStatus(registrations, quotas);
+  const annotated = annotateRegistrationsWithRoles(registrations, quotas);
 
   return {
     ok: true,
@@ -192,7 +195,7 @@ async function buildPortalListPayload(config) {
     summary: buildDashboardSummary(registrations),
     quotas,
     quotaStatus,
-    registrations,
+    registrations: annotated,
   };
 }
 
@@ -246,11 +249,12 @@ async function handleCreateRecord(request, body, adminPassword) {
     };
     demoPortalRecords.unshift(rec);
     invalidateRegistrationsCache();
+    const portalPayload = await buildPortalListPayload(config);
     return jsonResponse(
       {
-        ...(await buildPortalListPayload(config)),
+        ...portalPayload,
         message: "เพิ่มรายชื่อนักกีฬาสำเร็จ (โหมดทดสอบ)",
-        registration: rec,
+        registration: portalPayload.registrations[0] || rec,
       },
       201,
     );
