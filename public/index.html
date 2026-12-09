@@ -249,8 +249,8 @@
                   <span class="section-chip">ลงทะเบียนนักกีฬา Show Proud • ขั้นตอนง่ายๆ 2 ส่วน</span>
                   <h2>ระบบแสวงหานักกีฬาฮาเฮทีมสีแดง ✨</h2>
                   <p class="section-desc">
-                    เริ่มจากแตะเลือกชนิดกีฬาที่อยากร่วมสนุก แล้วกรอกข้อมูลผู้สมัครพร้อมเลือก
-                    <strong>ลงตัวจริง</strong> หรือ <strong>ลงตัวสำรอง</strong> ให้ครบทุกช่อง
+                    เริ่มจากแตะเลือกชนิดกีฬาที่อยากร่วมสนุก แล้วกรอกข้อมูลผู้สมัครพร้อมเลือกตำแหน่ง
+                    <strong>ลงตัวจริง</strong> หรือ <strong>ลงตัวสำรอง</strong> แยกตามแต่ละกีฬาได้ภายในครั้งเดียว
                     (<span class="req-star">*</span> บังคับกรอกทุกช่อง)
                   </p>
                 </div>
@@ -277,8 +277,8 @@
                   </legend>
                   <p class="block-subtitle">
                     แตะเลือกการ์ดกีฬาที่ต้องการได้เลย —
-                    <strong>1 คนเลือกได้หลายชนิดกีฬา (ตามโควต้าที่เปิดรับ)</strong>
-                    แล้วเลือกตำแหน่ง <strong>ลงตัวจริง</strong> หรือ <strong>ลงตัวสำรอง</strong> ในส่วนข้อมูลผู้สมัครด้านล่าง
+                    <strong>1 คนเลือกได้หลายชนิดกีฬา (ลงผสมทั้งตัวจริงและตัวสำรองได้ในครั้งเดียว)</strong>
+                    แล้วระบุตำแหน่งของแต่ละกีฬาในส่วนกรอกข้อมูลผู้สมัครด้านล่าง
                   </p>
 
                   <div class="quota-notice-bar hidden" id="quota-gender-notice" role="status"></div>
@@ -288,16 +288,17 @@
                   </div>
                   <p class="field-error" id="err-sports" role="alert"></p>
 
-                  <div class="sport-step-bar">
+                  <div class="sport-step-bar" id="sport-step-bar">
                     <div class="selected-summary" id="selected-sports-summary">
                       ยังไม่ได้เลือกชนิดกีฬา (เลือกอย่างน้อย 1 รายการ)
                     </div>
                     <button
                       type="button"
-                      class="btn btn-secondary btn-sm hidden"
+                      class="btn btn-primary btn-next-step btn-shimmer hidden"
                       id="scroll-to-info-btn"
                     >
-                      ถัดไป: กรอกข้อมูลผู้สมัคร ↓
+                      <span class="next-step-label">ถัดไป: กรอกข้อมูลผู้สมัคร</span>
+                      <span class="next-step-arrow" aria-hidden="true">↓</span>
                     </button>
                   </div>
                 </fieldset>
@@ -346,7 +347,7 @@
                     </div>
                   </div>
 
-                  <div class="form-grid-2">
+                  <div class="form-row-single form-row-gender">
                     <div class="field">
                       <span class="field-label" id="gender-label">
                         เพศ <span class="req-star" aria-hidden="true">*</span>
@@ -374,31 +375,38 @@
                       </p>
                       <p class="field-error" id="err-gender" role="alert"></p>
                     </div>
+                  </div>
 
+                  <div class="form-row-single form-row-roles" id="per-sport-role-field">
                     <div class="field">
-                      <span class="field-label" id="player-role-label">
-                        ตำแหน่งที่ต้องการลงสมัคร <span class="req-star" aria-hidden="true">*</span>
-                      </span>
+                      <div class="role-field-head">
+                        <span class="field-label" id="player-role-label">
+                          ตำแหน่งที่ต้องการลงสมัคร (เลือกแยกแต่ละกีฬา)
+                          <span class="req-star" aria-hidden="true">*</span>
+                        </span>
+                        <div class="role-quick-actions hidden" id="role-quick-actions">
+                          <button type="button" class="role-quick-btn" data-quick-role="main">
+                            🏅 ตัวจริงทั้งหมด
+                          </button>
+                          <button type="button" class="role-quick-btn is-reserve" data-quick-role="reserve">
+                            🛡️ สำรองทั้งหมด
+                          </button>
+                        </div>
+                      </div>
+
                       <div
-                        class="gender-pills choice-pills role-pills"
-                        role="radiogroup"
+                        class="role-per-sport-list"
+                        id="per-sport-roles-container"
                         aria-labelledby="player-role-label"
                       >
-                        <label class="gender-pill choice-pill choice-pill-main">
-                          <input type="radio" name="playerRole" value="main" required />
-                          <span class="gender-pill-box choice-pill-box">
-                            <span aria-hidden="true">🏅</span> ลงตัวจริง
-                          </span>
-                        </label>
-                        <label class="gender-pill choice-pill choice-pill-reserve">
-                          <input type="radio" name="playerRole" value="reserve" required />
-                          <span class="gender-pill-box choice-pill-box">
-                            <span aria-hidden="true">🛡️</span> ลงตัวสำรอง
-                          </span>
-                        </label>
+                        <div class="role-empty-placeholder">
+                          👆 กรุณาเลือกชนิดกีฬาด้านบนอย่างน้อย 1 รายการ เพื่อเลือก
+                          <strong>ลงตัวจริง</strong> หรือ <strong>ลงตัวสำรอง</strong> แยกตามแต่ละกีฬาครับ
+                        </div>
                       </div>
+
                       <p class="field-hint" id="role-quota-hint">
-                        ✨ ระบบจะตรวจสอบโควต้าว่างของตัวจริง / ตัวสำรองตามกีฬาและเพศที่เลือกให้อัตโนมัติ
+                        ✨ คุณสามารถเลือกผสม <strong>ลงตัวจริง</strong> และ <strong>ลงตัวสำรอง</strong> ต่างชนิดกีฬาได้ในการสมัครครั้งเดียว
                       </p>
                       <p class="field-error" id="err-playerRole" role="alert"></p>
                     </div>
@@ -541,14 +549,14 @@
               </article>
             </div>
 
-            <!-- Live Registrations Table -->
+            <!-- Live Registrations Grouped by Sport (Chronological: Earliest First) -->
             <article class="card table-card">
               <div class="table-header">
                 <div>
-                  <h3>รายชื่อผู้สมัครทั้งหมด</h3>
+                  <h3>รายชื่อผู้สมัครแยกตามชนิดกีฬา</h3>
                   <p class="card-sub">
-                    แสดง <strong id="filtered-count">0</strong> จาก
-                    <strong id="total-count">0</strong> รายการ (เรียงจากล่าสุดขึ้นก่อน)
+                    แสดง <strong id="filtered-count">0</strong> รายการลงแข่ง จากผู้สมัครทั้งหมด
+                    <strong id="total-count">0</strong> คน (เรียงจากผู้สมัครก่อนอยู่บน → ผู้สมัครล่าสุดอยู่ล่าง)
                   </p>
                 </div>
 
@@ -571,6 +579,15 @@
                       <option value="หญิง">หญิง</option>
                     </select>
                   </label>
+
+                  <label class="select-box">
+                    <span class="sr-only">กรองตามตำแหน่งตัวจริงหรือตัวสำรอง</span>
+                    <select id="role-filter">
+                      <option value="">ตำแหน่ง: ทั้งหมด</option>
+                      <option value="main">เฉพาะตัวจริง</option>
+                      <option value="reserve">เฉพาะตัวสำรอง</option>
+                    </select>
+                  </label>
                 </div>
               </div>
 
@@ -579,26 +596,9 @@
                 <!-- Rendered by app.js -->
               </div>
 
-              <!-- Table / Responsive Cards -->
-              <div class="table-responsive">
-                <table class="data-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">#</th>
-                      <th scope="col">ชื่อ - สกุล</th>
-                      <th scope="col">แผนก</th>
-                      <th scope="col">เพศ</th>
-                      <th scope="col">เบอร์โทร</th>
-                      <th scope="col">กีฬาที่สมัคร</th>
-                      <th scope="col">เวลาที่สมัคร</th>
-                    </tr>
-                  </thead>
-                  <tbody id="registrations-tbody">
-                    <tr>
-                      <td colspan="7" class="empty-cell">กำลังโหลดข้อมูล...</td>
-                    </tr>
-                  </tbody>
-                </table>
+              <!-- Grouped-by-Sport Roster Cards -->
+              <div class="sport-rosters-stack" id="sport-rosters-container">
+                <div class="empty-cell">กำลังโหลดข้อมูล...</div>
               </div>
             </article>
           </div>
@@ -663,6 +663,20 @@
           width="1280"
           height="720"
         />
+      </div>
+    </div>
+
+    <!-- Floating Sticky Next Step CTA Bar (visible when >=1 sport selected and Step 2 not yet in view) -->
+    <div class="floating-next-bar hidden" id="floating-next-bar" role="region" aria-label="ไปยังขั้นตอนกรอกข้อมูลผู้สมัคร">
+      <div class="floating-next-inner">
+        <div class="floating-next-meta">
+          <span class="floating-next-count" id="floating-next-count">เลือกแล้ว 0 กีฬา</span>
+          <span class="floating-next-names" id="floating-next-names"></span>
+        </div>
+        <button type="button" class="btn btn-primary btn-shimmer floating-next-btn" id="floating-next-btn">
+          <span>ถัดไป: กรอกข้อมูลผู้สมัคร</span>
+          <span aria-hidden="true">↓</span>
+        </button>
       </div>
     </div>
 

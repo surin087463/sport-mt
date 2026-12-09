@@ -491,7 +491,7 @@ test("Encoded portal URLs hide admin, survey hides portal link, and third gender
       "styles.css must style relocated role choice pills and sport card selection pills",
     );
 
-    // Verify ลงตัวจริง / ลงตัวสำรอง was moved from sport cards to Step 2 right after เพศ
+    // Verify per-sport ลงตัวจริง / ลงตัวสำรอง selector is in Step 2 right after เพศ (and NOT inside sport cards)
     assert.equal(
       appJs.includes("sport-role-chooser"),
       false,
@@ -499,19 +499,47 @@ test("Encoded portal URLs hide admin, survey hides portal link, and third gender
     );
     const stepInfoIdx = indexHtml.indexOf('id="step-info"');
     const genderIdx = indexHtml.indexOf('name="gender"');
-    const roleIdx = indexHtml.indexOf('name="playerRole"');
+    const roleIdx = indexHtml.indexOf('id="per-sport-role-field"');
     const phoneIdx = indexHtml.indexOf('id="phone"');
     assert.ok(stepInfoIdx > 0, "index.html must contain step-info section");
     assert.ok(
       stepInfoIdx < genderIdx && genderIdx < roleIdx && roleIdx < phoneIdx,
-      "playerRole 2-choice selector must appear inside step-info immediately after gender and before phone",
+      "per-sport role selector must appear inside step-info immediately after gender and before phone",
     );
     assert.ok(
-      indexHtml.includes('name="playerRole" value="main"') &&
-        indexHtml.includes('name="playerRole" value="reserve"') &&
-        indexHtml.includes("ลงตัวจริง") &&
-        indexHtml.includes("ลงตัวสำรอง"),
-      "index.html must provide ลงตัวจริง and ลงตัวสำรอง radio choices",
+      indexHtml.includes('id="per-sport-roles-container"') &&
+        appJs.includes("sportRole__") &&
+        appJs.includes("ลงตัวจริง") &&
+        appJs.includes("ลงตัวสำรอง"),
+      "Registration form must support per-sport ลงตัวจริง / ลงตัวสำรอง choices in one submission",
+    );
+
+    // Verify prominent Next CTA + floating bottom bar & grouped-by-sport public roster
+    assert.ok(
+      indexHtml.includes('id="floating-next-bar"') &&
+        indexHtml.includes("btn-next-step") &&
+        indexHtml.includes('id="sport-rosters-container"'),
+      "index.html must include prominent Next step CTA bar and grouped-by-sport roster container",
+    );
+
+    // Verify Staff Portal separates Quota Settings view, adds 4 analytics charts, and groups roster by sport
+    assert.ok(
+      portalHtml.includes('id="admin-view-roster"') &&
+        portalHtml.includes('id="admin-view-settings"') &&
+        portalHtml.includes('id="admin-tab-settings"') &&
+        portalHtml.includes('id="admin-sport-rosters"') &&
+        portalHtml.includes('id="admin-sports-chart"') &&
+        portalHtml.includes('id="admin-gender-chart"') &&
+        portalHtml.includes('id="admin-sport-gender-chart"') &&
+        portalHtml.includes('id="admin-dept-chart"') &&
+        portalHtml.includes("chart.js"),
+      "Staff portal must separate quota settings view, include analytics charts, and group rosters by sport",
+    );
+    assert.ok(
+      stylesCss.includes(".floating-next-bar {") &&
+        stylesCss.includes(".sport-roster-card {") &&
+        stylesCss.includes(".admin-view-tabs {"),
+      "styles.css must style floating Next bar, grouped sport rosters, and admin view tabs",
     );
 
     for (const forbidden of ["/admin", "admin.html", PORTAL_PAGE_SLUG, PORTAL_API_SLUG]) {

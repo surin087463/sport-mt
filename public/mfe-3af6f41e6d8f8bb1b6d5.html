@@ -17,6 +17,10 @@
 
     <link rel="stylesheet" href="/styles.css" />
     <script
+      src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
+      defer
+    ></script>
+    <script
       src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"
       defer
     ></script>
@@ -107,170 +111,262 @@
             🧪 โหมดตัวอย่าง (Demo Mode) — ยังไม่ได้เชื่อมต่อ Google Sheet จริง
           </div>
 
-          <div class="dashboard-toolbar card">
-            <div class="live-indicator">
-              <span class="live-dot" id="admin-live-dot" aria-hidden="true"></span>
+          <!-- Separate Navigation Bar: Roster & Analytics vs Quota Settings -->
+          <div class="admin-view-tabs" role="tablist" aria-label="หน้าจัดการผู้ดูแลระบบ">
+            <button
+              type="button"
+              class="admin-view-tab is-active"
+              id="admin-tab-roster"
+              data-admin-view="roster"
+              role="tab"
+              aria-selected="true"
+            >
+              <span aria-hidden="true">📊</span>
+              <span>รายชื่อผู้สมัคร &amp; กราฟสรุป</span>
+            </button>
+            <button
+              type="button"
+              class="admin-view-tab"
+              id="admin-tab-settings"
+              data-admin-view="settings"
+              role="tab"
+              aria-selected="false"
+            >
+              <span aria-hidden="true">⚙️</span>
+              <span>ตั้งค่าโควต้า</span>
+              <span class="nav-badge hidden" id="admin-dirty-badge">0</span>
+            </button>
+          </div>
+
+          <!-- PAGE 1: Roster & Charts Analytics View -->
+          <div id="admin-view-roster" class="admin-subview">
+            <div class="dashboard-toolbar card">
+              <div class="live-indicator">
+                <span class="live-dot" id="admin-live-dot" aria-hidden="true"></span>
+                <div>
+                  <strong id="admin-status-text">โหมดผู้ดูแลระบบ (รายชื่อเต็ม + สรุปกราฟ)</strong>
+                  <p class="live-meta">
+                    อัปเดตล่าสุด: <span id="admin-updated">-</span> • เฉพาะเจ้าหน้าที่ที่ได้รับสิทธิ์เท่านั้น
+                  </p>
+                </div>
+              </div>
+
+              <div class="toolbar-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="admin-add-btn">
+                  ➕ เพิ่มรายชื่อ
+                </button>
+                <button type="button" class="btn btn-outline btn-sm" id="admin-refresh-btn">
+                  🔄 รีเฟรช
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="admin-open-settings-btn">
+                  ⚙️ ตั้งค่าโควต้า
+                </button>
+                <div class="export-group" role="group" aria-label="ส่งออกข้อมูล">
+                  <button type="button" class="btn btn-export btn-export-pdf btn-sm" id="export-pdf-btn">
+                    📄 PDF
+                  </button>
+                  <button type="button" class="btn btn-export btn-export-xlsx btn-sm" id="export-xlsx-btn">
+                    📗 .xlsx
+                  </button>
+                  <button type="button" class="btn btn-export btn-export-csv btn-sm" id="export-csv-btn">
+                    📊 .csv
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- KPI Cards -->
+            <div class="kpi-grid">
+              <article class="card kpi-card kpi-crimson">
+                <div class="kpi-icon" aria-hidden="true">🏃‍♂️</div>
+                <div class="kpi-body">
+                  <span class="kpi-label">ผู้สมัครทั้งหมด</span>
+                  <strong class="kpi-value" id="admin-kpi-athletes">0</strong>
+                  <span class="kpi-sub" id="admin-kpi-gender-sub">ชาย 0 • หญิง 0</span>
+                </div>
+              </article>
+
+              <article class="card kpi-card kpi-gold">
+                <div class="kpi-icon" aria-hidden="true">🎯</div>
+                <div class="kpi-body">
+                  <span class="kpi-label">ยอดลงแข่งรวม</span>
+                  <strong class="kpi-value" id="admin-kpi-entries">0</strong>
+                  <span class="kpi-sub" id="admin-kpi-roles-sub">ตัวจริง 0 • สำรอง 0</span>
+                </div>
+              </article>
+
+              <article class="card kpi-card kpi-blue">
+                <div class="kpi-icon" aria-hidden="true">🏆</div>
+                <div class="kpi-body">
+                  <span class="kpi-label">กีฬายอดนิยม</span>
+                  <strong class="kpi-value kpi-value-sm" id="admin-kpi-top-sport">-</strong>
+                  <span class="kpi-sub" id="admin-kpi-top-count">0 คน</span>
+                </div>
+              </article>
+
+              <article class="card kpi-card kpi-green">
+                <div class="kpi-icon" aria-hidden="true">🏥</div>
+                <div class="kpi-body">
+                  <span class="kpi-label">แผนกที่เข้าร่วม</span>
+                  <strong class="kpi-value" id="admin-kpi-depts">0</strong>
+                  <span class="kpi-sub">แผนก</span>
+                </div>
+              </article>
+            </div>
+
+            <!-- Analytics Charts Row 1: Sports Main vs Reserve + Gender & Dept -->
+            <div class="charts-grid">
+              <article class="card chart-card chart-card-wide">
+                <div class="card-head">
+                  <div>
+                    <h3>จำนวนผู้สมัครแยกตามชนิดกีฬา (ตัวจริง / ตัวสำรอง / คงเหลือ)</h3>
+                    <p class="card-sub">เปรียบเทียบยอดสมัครตัวจริง ตัวสำรอง และที่ว่างคงเหลือของทั้ง 4 ชนิดกีฬา</p>
+                  </div>
+                </div>
+                <div class="chart-wrap">
+                  <canvas id="admin-sports-chart" aria-label="กราฟแท่งแสดงจำนวนตัวจริง ตัวสำรอง และที่ว่างแต่ละชนิดกีฬา"></canvas>
+                  <div class="fallback-bars hidden" id="admin-sports-chart-fallback"></div>
+                </div>
+              </article>
+
+              <article class="card chart-card">
+                <div class="card-head">
+                  <div>
+                    <h3>สัดส่วนตามเพศ</h3>
+                    <p class="card-sub">จำนวนและเปอร์เซ็นต์ผู้สมัคร ชาย / หญิง</p>
+                  </div>
+                </div>
+                <div class="chart-wrap chart-wrap-sm">
+                  <canvas id="admin-gender-chart" aria-label="กราฟโดนัทแสดงสัดส่วนเพศของผู้สมัคร"></canvas>
+                  <div class="fallback-bars hidden" id="admin-gender-chart-fallback"></div>
+                </div>
+                <div class="dept-ranking" id="admin-dept-ranking">
+                  <h4>แผนกที่สมัครมากที่สุด</h4>
+                  <div class="dept-bars" id="admin-dept-bars"></div>
+                </div>
+              </article>
+            </div>
+
+            <!-- Analytics Charts Row 2: Gender per Sport + Department Bar Chart -->
+            <div class="charts-grid admin-charts-row-2">
+              <article class="card chart-card">
+                <div class="card-head">
+                  <div>
+                    <h3>จำนวนผู้สมัครแยกเพศในแต่ละชนิดกีฬา</h3>
+                    <p class="card-sub">เปรียบเทียบผู้สมัคร ชาย และ หญิง ครบทั้ง 4 ชนิดกีฬา</p>
+                  </div>
+                </div>
+                <div class="chart-wrap">
+                  <canvas id="admin-sport-gender-chart" aria-label="กราฟแท่งเปรียบเทียบเพศในแต่ละชนิดกีฬา"></canvas>
+                  <div class="fallback-bars hidden" id="admin-sport-gender-chart-fallback"></div>
+                </div>
+              </article>
+
+              <article class="card chart-card">
+                <div class="card-head">
+                  <div>
+                    <h3>จำนวนผู้สมัครแยกตามแผนก</h3>
+                    <p class="card-sub">อันดับแผนกที่ส่งนักกีฬาเข้าร่วมมากที่สุด (Top 8)</p>
+                  </div>
+                </div>
+                <div class="chart-wrap">
+                  <canvas id="admin-dept-chart" aria-label="กราฟแท่งแนวนอนแสดงจำนวนผู้สมัครแต่ละแผนก"></canvas>
+                  <div class="fallback-bars hidden" id="admin-dept-chart-fallback"></div>
+                </div>
+              </article>
+            </div>
+
+            <!-- Full Phone Registrations Grouped by Sport (Earliest First) -->
+            <article class="card table-card">
+              <div class="table-header">
+                <div>
+                  <h3>รายชื่อผู้สมัครแยกตามชนิดกีฬา (พร้อมเบอร์โทรเต็ม)</h3>
+                  <p class="card-sub">
+                    แสดง <strong id="admin-filtered-count">0</strong> รายการลงแข่ง จากผู้สมัครทั้งหมด
+                    <strong id="admin-total-count">0</strong> คน (เรียงจากผู้สมัครก่อนอยู่บน → ผู้สมัครล่าสุดอยู่ล่าง)
+                  </p>
+                </div>
+
+                <div class="table-controls">
+                  <label class="search-box">
+                    <span class="sr-only">ค้นหาชื่อ แผนก หรือเบอร์โทร</span>
+                    <span class="search-icon" aria-hidden="true">🔎</span>
+                    <input
+                      type="search"
+                      id="admin-search"
+                      placeholder="ค้นหาชื่อ แผนก หรือเบอร์โทร..."
+                    />
+                  </label>
+
+                  <label class="select-box">
+                    <span class="sr-only">กรองตามเพศ</span>
+                    <select id="admin-gender-filter">
+                      <option value="">เพศ: ทั้งหมด</option>
+                      <option value="ชาย">ชาย</option>
+                      <option value="หญิง">หญิง</option>
+                    </select>
+                  </label>
+
+                  <label class="select-box">
+                    <span class="sr-only">กรองตามสถานะตัวจริงหรือตัวสำรอง</span>
+                    <select id="admin-role-filter">
+                      <option value="">ตำแหน่ง: ทั้งหมด</option>
+                      <option value="main">เฉพาะตัวจริง</option>
+                      <option value="reserve">เฉพาะตัวสำรอง</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <div class="sport-filter-chips" id="admin-sport-chips" role="group"></div>
+
+              <div class="sport-rosters-stack" id="admin-sport-rosters">
+                <div class="empty-cell">กำลังโหลดข้อมูล...</div>
+              </div>
+            </article>
+          </div>
+
+          <!-- PAGE 2: Separate Quota Settings View -->
+          <div id="admin-view-settings" class="admin-subview hidden">
+            <div class="settings-back-bar card">
               <div>
-                <strong id="admin-status-text">โหมดผู้ดูแลระบบ (จัดการโควต้า + รายชื่อเต็ม)</strong>
+                <strong>⚙️ หน้าตั้งค่าโควต้ากีฬา (ตัวจริง / ตัวสำรอง)</strong>
                 <p class="live-meta">
-                  อัปเดตล่าสุด: <span id="admin-updated">-</span> • เฉพาะเจ้าหน้าที่ที่ได้รับสิทธิ์เท่านั้น
+                  การแก้ไขจะมีผลทันทีในหน้าแบบฟอร์มลงทะเบียนและหน้าสรุปยอดเมื่อกดบันทึก
                 </p>
               </div>
+              <button type="button" class="btn btn-outline btn-sm" id="admin-back-to-roster-btn">
+                ← กลับหน้ารายชื่อผู้สมัคร
+              </button>
             </div>
 
-            <div class="toolbar-actions">
-              <button type="button" class="btn btn-primary btn-sm" id="admin-add-btn">
-                ➕ เพิ่มรายชื่อ
-              </button>
-              <button type="button" class="btn btn-outline btn-sm" id="admin-refresh-btn">
-                🔄 รีเฟรช
-              </button>
-              <div class="export-group" role="group" aria-label="ส่งออกข้อมูล">
-                <button type="button" class="btn btn-export btn-export-pdf btn-sm" id="export-pdf-btn">
-                  📄 PDF
-                </button>
-                <button type="button" class="btn btn-export btn-export-xlsx btn-sm" id="export-xlsx-btn">
-                  📗 .xlsx
-                </button>
-                <button type="button" class="btn btn-export btn-export-csv btn-sm" id="export-csv-btn">
-                  📊 .csv
-                </button>
+            <!-- Dynamic Sport Quota Management Card -->
+            <article class="card quota-manager-card" id="quota-manager-card">
+              <div class="quota-manager-head">
+                <div>
+                  <h3>⚙️ ตั้งค่าโควต้าตัวจริงและตัวสำรองแต่ละชนิดกีฬา (ปรับเพิ่ม/ลดได้ตลอด)</h3>
+                  <p class="card-sub">
+                    กำหนดจำนวนรับ <strong>ตัวจริง</strong> และ <strong>ตัวสำรอง</strong> แยก ชาย / หญิง หรือโควต้ารวมของแต่ละกีฬา
+                    (ใส่ <code>0</code> = ปิดรับ • ผู้สมัครเลือกตำแหน่งตัวจริงหรือตัวสำรองแยกตามกีฬาได้เองตามโควต้าที่ว่าง และเมื่อเต็มทั้งหมด การ์ดในหน้าลงทะเบียนจะเปลี่ยนเป็นสีเทาพร้อมคาดข้อความ “เต็มแล้ว”)
+                  </p>
+                </div>
+                <div class="quota-manager-actions">
+                  <button type="button" class="btn btn-outline btn-sm" id="quota-reset-btn">
+                    ↩️ คืนค่าเริ่มต้น
+                  </button>
+                  <button type="button" class="btn btn-primary btn-sm" id="quota-save-btn">
+                    💾 บันทึกทั้งหมด
+                  </button>
+                </div>
               </div>
-            </div>
-          </div>
 
-          <!-- KPI Cards -->
-          <div class="kpi-grid">
-            <article class="card kpi-card kpi-crimson">
-              <div class="kpi-icon" aria-hidden="true">🏃‍♂️</div>
-              <div class="kpi-body">
-                <span class="kpi-label">ผู้สมัครทั้งหมด</span>
-                <strong class="kpi-value" id="admin-kpi-athletes">0</strong>
-                <span class="kpi-sub">คน</span>
-              </div>
-            </article>
+              <div class="form-alert hidden" id="quota-error" role="alert"></div>
 
-            <article class="card kpi-card kpi-gold">
-              <div class="kpi-icon" aria-hidden="true">🎯</div>
-              <div class="kpi-body">
-                <span class="kpi-label">ยอดลงแข่งรวม</span>
-                <strong class="kpi-value" id="admin-kpi-entries">0</strong>
-                <span class="kpi-sub">รายการกีฬา</span>
-              </div>
-            </article>
-
-            <article class="card kpi-card kpi-blue">
-              <div class="kpi-icon" aria-hidden="true">🏆</div>
-              <div class="kpi-body">
-                <span class="kpi-label">กีฬายอดนิยม</span>
-                <strong class="kpi-value kpi-value-sm" id="admin-kpi-top-sport">-</strong>
-                <span class="kpi-sub" id="admin-kpi-top-count">0 คน</span>
-              </div>
-            </article>
-
-            <article class="card kpi-card kpi-green">
-              <div class="kpi-icon" aria-hidden="true">🏥</div>
-              <div class="kpi-body">
-                <span class="kpi-label">แผนกที่เข้าร่วม</span>
-                <strong class="kpi-value" id="admin-kpi-depts">0</strong>
-                <span class="kpi-sub">แผนก</span>
+              <div class="quota-grid" id="quota-grid">
+                <!-- Rendered dynamically by portal JS -->
               </div>
             </article>
           </div>
-
-          <!-- Dynamic Sport Quota Management Card -->
-          <article class="card quota-manager-card" id="quota-manager-card">
-            <div class="quota-manager-head">
-              <div>
-                <h3>⚙️ ตั้งค่าโควต้าตัวจริงและตัวสำรองแต่ละชนิดกีฬา (ปรับเพิ่ม/ลดได้ตลอด)</h3>
-                <p class="card-sub">
-                  กำหนดจำนวนรับ <strong>ตัวจริง</strong> และ <strong>ตัวสำรอง</strong> แยก ชาย / หญิง หรือโควต้ารวมของแต่ละกีฬา
-                  (ใส่ <code>0</code> = ปิดรับ • ผู้สมัครเลือกตำแหน่งตัวจริงหรือตัวสำรองได้เองตามโควต้าที่ว่าง และเมื่อเต็มทั้งหมด การ์ดในหน้าลงทะเบียนจะเปลี่ยนเป็นสีเทาพร้อมคาดข้อความ “เต็มแล้ว”)
-                </p>
-              </div>
-              <div class="quota-manager-actions">
-                <button type="button" class="btn btn-outline btn-sm" id="quota-reset-btn">
-                  ↩️ คืนค่าเริ่มต้น
-                </button>
-                <button type="button" class="btn btn-primary btn-sm" id="quota-save-btn">
-                  💾 บันทึกทั้งหมด
-                </button>
-              </div>
-            </div>
-
-            <div class="form-alert hidden" id="quota-error" role="alert"></div>
-
-            <div class="quota-grid" id="quota-grid">
-              <!-- Rendered dynamically by portal JS -->
-            </div>
-          </article>
-
-          <!-- Full Phone Registrations Table -->
-          <article class="card table-card">
-            <div class="table-header">
-              <div>
-                <h3>รายชื่อผู้สมัครและเบอร์โทรติดต่อ (เต็ม)</h3>
-                <p class="card-sub">
-                  แสดง <strong id="admin-filtered-count">0</strong> จาก
-                  <strong id="admin-total-count">0</strong> รายการ
-                </p>
-              </div>
-
-              <div class="table-controls">
-                <label class="search-box">
-                  <span class="sr-only">ค้นหาชื่อ แผนก หรือเบอร์โทร</span>
-                  <span class="search-icon" aria-hidden="true">🔎</span>
-                  <input
-                    type="search"
-                    id="admin-search"
-                    placeholder="ค้นหาชื่อ แผนก หรือเบอร์โทร..."
-                  />
-                </label>
-
-                <label class="select-box">
-                  <span class="sr-only">กรองตามเพศ</span>
-                  <select id="admin-gender-filter">
-                    <option value="">เพศ: ทั้งหมด</option>
-                    <option value="ชาย">ชาย</option>
-                    <option value="หญิง">หญิง</option>
-                  </select>
-                </label>
-
-                <label class="select-box">
-                  <span class="sr-only">กรองตามสถานะตัวจริงหรือตัวสำรอง</span>
-                  <select id="admin-role-filter">
-                    <option value="">สถานะ: ทั้งหมด</option>
-                    <option value="main">เฉพาะตัวจริง</option>
-                    <option value="reserve">เฉพาะตัวสำรอง</option>
-                  </select>
-                </label>
-              </div>
-            </div>
-
-            <div class="sport-filter-chips" id="admin-sport-chips" role="group"></div>
-
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">#</th>
-                    <th scope="col">ชื่อ - สกุล</th>
-                    <th scope="col">แผนก</th>
-                    <th scope="col">เพศ</th>
-                    <th scope="col">เบอร์โทรเต็ม (สำหรับติดต่อ)</th>
-                    <th scope="col">กีฬาที่สมัคร</th>
-                    <th scope="col">เวลาที่สมัคร</th>
-                    <th scope="col">จัดการ</th>
-                  </tr>
-                </thead>
-                <tbody id="admin-tbody">
-                  <tr>
-                    <td colspan="8" class="empty-cell">กำลังโหลดข้อมูล...</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </article>
         </section>
       </div>
     </main>
