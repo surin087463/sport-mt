@@ -1454,43 +1454,41 @@ fieldset {
 
 .sport-card.is-selected {
   border-color: var(--sport-accent, var(--crimson));
-  box-shadow: 0 10px 26px rgba(200, 30, 58, 0.2);
+  background: var(--sport-soft, #fff5f7);
+  transform: translateY(-4px);
+  box-shadow:
+    0 0 0 3px var(--sport-accent, var(--crimson)),
+    0 14px 28px rgba(43, 24, 28, 0.18);
 }
 
-.sport-card.is-selected .sport-reserve-tag {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  z-index: 2;
-  display: none;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.24rem 0.56rem;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.96), rgba(217, 119, 6, 0.96));
-  color: #ffffff;
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  box-shadow: 0 4px 12px rgba(180, 83, 9, 0.35);
-  max-width: calc(100% - 54px);
-  line-height: 1.25;
+.sport-card.is-selected.is-reserve-only:not(.is-full) {
+  border-color: #d97706;
+  background: #fffbeb;
+  box-shadow:
+    0 0 0 3px #f59e0b,
+    0 14px 28px rgba(180, 83, 9, 0.22);
 }
 
-.sport-card.is-reserve-only:not(.is-full) {
-  border-color: #f59e0b;
+.sport-card.is-selected .sport-card-media img {
+  transform: scale(1.03);
 }
 
-.sport-card.is-reserve-only:not(.is-full) .sport-reserve-tag {
-  display: inline-flex;
-}
-
-.sport-check-badge {
+.sport-card.is-selected .sport-check-badge {
   background: var(--sport-accent, var(--crimson));
   border-color: #ffffff;
   color: #ffffff;
-  transform: scale(1.08);
+  transform: scale(1.12);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.28);
   animation: popIn 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.sport-card.is-selected.is-reserve-only:not(.is-full) .sport-check-badge {
+  background: #d97706;
+}
+
+.sport-card:has(input:focus-visible) {
+  outline: 3px solid rgba(200, 30, 58, 0.35);
+  outline-offset: 2px;
 }
 
 @keyframes popIn {
@@ -1600,35 +1598,7 @@ fieldset {
   opacity: 0.78;
 }
 
-.sport-card.is-full .sport-reserve-tag {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  z-index: 2;
-  display: none;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.24rem 0.56rem;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.96), rgba(217, 119, 6, 0.96));
-  color: #ffffff;
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  box-shadow: 0 4px 12px rgba(180, 83, 9, 0.35);
-  max-width: calc(100% - 54px);
-  line-height: 1.25;
-}
-
-.sport-card.is-reserve-only:not(.is-full) {
-  border-color: #f59e0b;
-}
-
-.sport-card.is-reserve-only:not(.is-full) .sport-reserve-tag {
-  display: inline-flex;
-}
-
-.sport-check-badge {
+.sport-card.is-full .sport-check-badge {
   opacity: 0;
   transform: scale(0.7);
 }
@@ -1763,6 +1733,56 @@ fieldset {
   background: #fef2f2;
   border-color: #fecaca;
   color: #b91c1c;
+}
+
+.sport-select-status {
+  margin-top: 0.35rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.65rem;
+  border-radius: 10px;
+  border: 1.5px dashed var(--border-strong);
+  background: var(--surface-tint);
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: center;
+  transition: all 0.2s ease;
+}
+
+.sport-card:hover:not(.is-full):not(.is-selected) .sport-select-status {
+  border-color: var(--sport-accent, var(--crimson));
+  color: var(--sport-accent, var(--crimson));
+  background: var(--sport-soft, var(--crimson-soft));
+}
+
+.sport-card.is-selected .sport-select-status {
+  border-style: solid;
+  border-color: var(--sport-accent, var(--crimson));
+  background: var(--sport-accent, var(--crimson));
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+}
+
+.sport-card.is-selected.is-reserve-only:not(.is-full) .sport-select-status {
+  border-color: #d97706;
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #ffffff;
+}
+
+.sport-card.is-reserve-only:not(.is-full):not(.is-selected) .sport-select-status {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.sport-card.is-full .sport-select-status {
+  border-style: solid;
+  border-color: #d1d5db;
+  background: #e5e7eb;
+  color: #6b7280;
 }
 
 .sport-step-bar {

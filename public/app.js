@@ -696,6 +696,7 @@ function renderSportSelectorCards() {
         return;
       }
       label.classList.toggle("is-selected", checkbox.checked);
+      syncSportCardStatusBar(label, sport.id);
       updateSelectedSportsSummary();
       clearFieldError("sports");
     });
@@ -779,12 +780,38 @@ function renderSportSelectorCards() {
     pillsWrap.className = "sport-quota-pills";
     pillsWrap.dataset.quotaPills = sport.id;
 
+    const selectStatus = document.createElement("div");
+    selectStatus.className = "sport-select-status";
+    selectStatus.textContent = "+ แตะเพื่อเลือกกีฬานี้";
+
     quotaBox.append(quotaHead, barTrack, pillsWrap);
-    body.append(title, quotaBox);
+    body.append(title, quotaBox, selectStatus);
     label.append(checkbox, media, body);
 
     el.sportsSelector.appendChild(label);
   });
+}
+
+function syncSportCardStatusBar(card, sportId) {
+  if (!card) return;
+  const statusEl = card.querySelector(".sport-select-status");
+  const checkbox = card.querySelector('input[type="checkbox"]');
+  if (!statusEl || !checkbox) return;
+
+  const status = state.quotaStatus?.[sportId];
+  const avail = getCardAvailability(status, getSelectedGender());
+
+  if (!avail.selectable) {
+    statusEl.textContent = avail.stampText || "เต็มแล้ว";
+    return;
+  }
+
+  if (checkbox.checked) {
+    statusEl.textContent = avail.isReserveOnly ? "✓ เลือกแล้ว (ตัวสำรอง)" : "✓ เลือกแล้ว";
+    return;
+  }
+
+  statusEl.textContent = avail.isReserveOnly ? "+ แตะเพื่อเลือก (ตัวสำรอง)" : "+ แตะเพื่อเลือกกีฬานี้";
 }
 
 function updateSportCardQuotaUI({ autoDeselectUnavailable = true, notifyOnDeselect = false } = {}) {
@@ -929,7 +956,9 @@ function updateSportCardQuotaUI({ autoDeselectUnavailable = true, notifyOnDesele
     } else {
       checkbox.disabled = false;
       card.removeAttribute("aria-disabled");
+      card.classList.toggle("is-selected", checkbox.checked);
     }
+    syncSportCardStatusBar(card, sport.id);
   }
 
   // Update helpful quota notice banner above sports grid

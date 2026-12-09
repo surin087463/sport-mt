@@ -367,8 +367,22 @@ test("Encoded portal URLs hide admin, survey hides portal link, and third gender
   try {
     const indexHtml = await (await fetch(`${base}/`)).text();
     const appJs = await (await fetch(`${base}/app.js`)).text();
+    const stylesCss = await (await fetch(`${base}/styles.css`)).text();
     const portalHtml = await (await fetch(`${base}${PORTAL_PAGE_PATH}`)).text();
     const portalJs = await (await fetch(`${base}/${PORTAL_API_SLUG}.js`)).text();
+
+    assert.ok(
+      stylesCss.includes(".sport-card.is-selected .sport-check-badge {"),
+      "styles.css must style selected sport check badge",
+    );
+    assert.ok(
+      stylesCss.includes(".sport-card.is-full .sport-check-badge {"),
+      "styles.css must hide check badge ONLY on full cards",
+    );
+    assert.ok(
+      stylesCss.includes(".sport-card.is-selected .sport-select-status {"),
+      "styles.css must highlight selected card status bar",
+    );
 
     for (const forbidden of ["/admin", "admin.html", PORTAL_PAGE_SLUG, PORTAL_API_SLUG]) {
       assert.equal(indexHtml.includes(forbidden), false, `index.html must not contain ${forbidden}`);
