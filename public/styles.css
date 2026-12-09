@@ -277,6 +277,14 @@ select {
   font-family: inherit;
 }
 
+button,
+a,
+label,
+.sport-card {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
 fieldset {
   min-width: 0;
 }
@@ -1101,6 +1109,7 @@ fieldset {
 
 .tab-panel {
   display: none;
+  scroll-margin-top: 84px;
 }
 
 .tab-panel.is-active {
@@ -1182,6 +1191,7 @@ fieldset {
   padding: 1.35rem;
   margin: 0 0 1.4rem;
   background: var(--surface-tint);
+  scroll-margin-top: 84px;
 }
 
 .block-title {
@@ -1222,6 +1232,10 @@ fieldset {
 }
 
 .form-grid-2:last-child {
+  margin-bottom: 0;
+}
+
+.form-row-single {
   margin-bottom: 0;
 }
 
@@ -1282,55 +1296,79 @@ fieldset {
   color: #dc2626;
 }
 
-/* Gender Pill Radio Buttons */
-.gender-pills {
+/* Choice Pill Radio Buttons (Gender & Player Role: Main / Reserve) */
+.gender-pills,
+.choice-pills {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 0.55rem;
 }
 
-.gender-pill {
+.gender-pill,
+.choice-pill {
   position: relative;
   cursor: pointer;
 }
 
-.gender-pill input {
+.gender-pill input,
+.choice-pill input {
   position: absolute;
   opacity: 0;
   inset: 0;
   cursor: pointer;
 }
 
-.gender-pill-box {
+.gender-pill-box,
+.choice-pill-box {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
-  padding: 0.72rem 0.5rem;
+  min-height: 46px;
+  padding: 0.72rem 0.65rem;
   border-radius: var(--radius-sm);
   border: 1.5px solid var(--border-strong);
   background: var(--surface);
-  font-size: 0.9rem;
+  font-size: 0.92rem;
   font-weight: 500;
   color: var(--ink);
   text-align: center;
+  white-space: nowrap;
   transition: all 0.16s ease;
 }
 
-.gender-pill:hover .gender-pill-box {
+.gender-pill:hover .gender-pill-box,
+.choice-pill:hover .choice-pill-box {
   border-color: var(--crimson);
 }
 
-.gender-pill input:focus-visible + .gender-pill-box {
+.choice-pill-reserve:hover .choice-pill-box {
+  border-color: #d97706;
+}
+
+.gender-pill input:focus-visible + .gender-pill-box,
+.choice-pill input:focus-visible + .choice-pill-box {
   box-shadow: 0 0 0 4px rgba(200, 30, 58, 0.16);
 }
 
-.gender-pill input:checked + .gender-pill-box {
+.gender-pill input:checked + .gender-pill-box,
+.choice-pill input:checked + .choice-pill-box {
   background: var(--crimson-soft);
   border-color: var(--crimson);
   color: var(--crimson-dark);
   font-weight: 700;
   box-shadow: 0 4px 12px rgba(200, 30, 58, 0.14);
+}
+
+.choice-pill-reserve input:checked + .choice-pill-box {
+  background: #fffbeb;
+  border-color: #d97706;
+  color: #92400e;
+  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.18);
+}
+
+.choice-pill-reserve input:focus-visible + .choice-pill-box {
+  box-shadow: 0 0 0 4px rgba(217, 119, 6, 0.22);
 }
 
 /* Quota Notice Banner above Sport Cards */
@@ -1492,8 +1530,9 @@ fieldset {
   background: linear-gradient(135deg, #f59e0b, #d97706);
 }
 
+.sport-card:focus-visible,
 .sport-card:has(input:focus-visible) {
-  outline: 3px solid rgba(200, 30, 58, 0.35);
+  outline: 3px solid rgba(200, 30, 58, 0.38);
   outline-offset: 2px;
 }
 
@@ -1601,7 +1640,7 @@ fieldset {
 
 .sport-card.is-full .sport-card-body {
   filter: grayscale(92%);
-  opacity: 0.78;
+  opacity: 0.88;
 }
 
 .sport-card.is-full .sport-check-badge {
@@ -1622,19 +1661,27 @@ fieldset {
 }
 
 .sport-card-body {
-  padding: 0.78rem 0.8rem 0.85rem;
+  padding: 0.8rem 0.85rem 0.9rem;
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
   flex: 1;
+  min-width: 0;
   transition: filter 0.28s ease, opacity 0.28s ease;
+}
+
+.sport-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
 }
 
 .sport-card-title {
   font-family: var(--font-display);
   font-size: 0.9rem;
   font-weight: 700;
-  line-height: 1.32;
+  line-height: 1.34;
   color: var(--ink);
 }
 
@@ -1643,7 +1690,7 @@ fieldset {
   display: flex;
   flex-direction: column;
   gap: 0.38rem;
-  padding-top: 0.3rem;
+  padding-top: 0.25rem;
 }
 
 .sport-quota-head {
@@ -1655,11 +1702,54 @@ fieldset {
 
 .sport-short-pill {
   font-size: 0.72rem;
-  font-weight: 600;
-  padding: 0.14rem 0.5rem;
+  font-weight: 700;
+  padding: 0.16rem 0.54rem;
   border-radius: var(--radius-pill);
   background: var(--sport-soft, var(--crimson-soft));
   color: var(--sport-accent, var(--crimson));
+  white-space: nowrap;
+}
+
+.sport-select-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0.28rem 0.58rem;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-muted);
+  white-space: nowrap;
+  transition: all 0.18s ease;
+}
+
+.sport-card:hover:not(.is-full) .sport-select-pill:not(.is-selected) {
+  border-color: var(--sport-accent, var(--crimson));
+  color: var(--sport-accent, var(--crimson));
+  background: var(--sport-soft, var(--crimson-soft));
+}
+
+.sport-select-pill.is-selected {
+  border-color: var(--sport-accent, var(--crimson));
+  background: var(--sport-accent, var(--crimson));
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.14);
+}
+
+.sport-select-pill.is-selected.is-reserve {
+  border-color: #d97706;
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(180, 83, 9, 0.22);
+}
+
+.sport-select-pill.is-unavailable {
+  border-color: #d1d5db;
+  background: #e5e7eb;
+  color: #6b7280;
 }
 
 .sport-live-count {
@@ -1709,7 +1799,7 @@ fieldset {
   font-size: 0.69rem;
   font-weight: 600;
   line-height: 1.25;
-  padding: 0.16rem 0.46rem;
+  padding: 0.18rem 0.46rem;
   border-radius: 7px;
   background: #f8f4f2;
   border: 1px solid #eadad2;
@@ -1741,92 +1831,25 @@ fieldset {
   color: #b91c1c;
 }
 
-.sport-role-chooser {
-  margin-top: 0.45rem;
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.36rem;
+.sport-card-note {
+  margin-top: 0.15rem;
+  padding: 0.32rem 0.5rem;
+  border-radius: 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.32;
 }
 
-.sport-role-btn {
-  appearance: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.08rem;
-  padding: 0.42rem 0.35rem;
-  border-radius: 10px;
-  border: 1.5px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--ink);
-  cursor: pointer;
-  line-height: 1.2;
-  transition: all 0.18s ease;
+.sport-card-note.is-unavailable {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
 }
 
-.sport-role-btn-title {
-  font-size: 0.74rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.sport-role-btn-sub {
-  font-size: 0.66rem;
-  font-weight: 500;
-  color: var(--ink-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.sport-role-btn.sport-role-main:hover:not(:disabled):not(.is-active) {
-  border-color: var(--sport-accent, var(--crimson));
-  background: var(--sport-soft, var(--crimson-soft));
-  color: var(--sport-accent, var(--crimson));
-}
-
-.sport-role-btn.sport-role-reserve:hover:not(:disabled):not(.is-active) {
-  border-color: #f59e0b;
+.sport-card-note.is-reserve {
   background: #fffbeb;
-  color: #b45309;
-}
-
-.sport-role-btn.sport-role-main.is-active {
-  border-color: var(--sport-accent, var(--crimson));
-  background: var(--sport-accent, var(--crimson));
-  color: #ffffff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
-}
-
-.sport-role-btn.sport-role-main.is-active .sport-role-btn-sub {
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.sport-role-btn.sport-role-reserve.is-active {
-  border-color: #d97706;
-  background: linear-gradient(135deg, #f59e0b, #d97706);
-  color: #ffffff;
-  box-shadow: 0 4px 12px rgba(180, 83, 9, 0.28);
-}
-
-.sport-role-btn.sport-role-reserve.is-active .sport-role-btn-sub {
-  color: rgba(255, 255, 255, 0.92);
-}
-
-.sport-role-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.52;
-  background: #f3f4f6;
-  border-color: #d1d5db;
-  color: #6b7280;
-}
-
-.sport-role-btn:disabled .sport-role-btn-sub {
-  color: #9ca3af;
-}
-
-.sport-role-btn:focus-visible {
-  outline: 2.5px solid rgba(200, 30, 58, 0.45);
-  outline-offset: 1px;
+  border: 1px solid #fcd34d;
+  color: #92400e;
 }
 
 .sport-step-bar {
@@ -1858,6 +1881,22 @@ fieldset {
   background: #f0fdf4;
   border-color: #bbf7d0;
   color: #166534;
+}
+
+.chosen-sports-banner.is-warn {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.chosen-banner-warn {
+  flex-basis: 100%;
+  margin-top: 0.2rem;
+  padding-top: 0.4rem;
+  border-top: 1px dashed #86efac;
+  color: #92400e;
+  font-size: 0.82rem;
+  font-weight: 500;
 }
 
 /* Form Alert & Submit Bar */
@@ -2903,6 +2942,7 @@ fieldset {
 .quota-manager-card {
   padding: 1.35rem;
   margin-bottom: 1.15rem;
+  scroll-margin-top: 84px;
 }
 
 .quota-manager-head {
@@ -3333,20 +3373,6 @@ fieldset {
   }
 }
 
-@media (max-width: 680px) {
-  .admin-sport-checks {
-    grid-template-columns: 1fr;
-  }
-
-  .admin-modal-actions {
-    flex-direction: column-reverse;
-  }
-
-  .admin-modal-actions .btn {
-    width: 100%;
-  }
-}
-
 /* ==========================================================================
    Responsive Breakpoints
    ========================================================================== */
@@ -3412,42 +3438,122 @@ fieldset {
 }
 
 @media (max-width: 680px) {
+  .tab-panel,
+  .form-group-block,
+  .quota-manager-card {
+    scroll-margin-top: 118px;
+  }
+
   .container {
-    width: calc(100% - 1.25rem);
+    width: calc(100% - 1rem);
   }
 
-  .hero-card {
-    padding: 1.2rem;
+  /* Prevent iOS Safari auto-zoom on form controls */
+  .field input[type="text"],
+  .field input[type="tel"],
+  .search-box input,
+  .select-box select,
+  .password-input-wrap input,
+  .quota-num-input {
+    font-size: 1rem;
   }
 
+  /* Topbar: clean stacked header with balanced touch pills */
   .topbar-inner {
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.55rem;
+    padding: 0.6rem 0;
+  }
+
+  .brand {
+    gap: 0.55rem;
+  }
+
+  .brand-flame {
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    font-size: 1.05rem;
+    flex-shrink: 0;
   }
 
   .brand-text strong {
-    font-size: 0.92rem;
+    font-size: 0.94rem;
+    line-height: 1.25;
   }
 
   .brand-text small {
     display: none;
   }
 
-  .quota-input-row {
-    flex-wrap: wrap;
+  .topbar-nav {
+    width: 100%;
+    display: flex;
+    gap: 0.45rem;
   }
 
   .nav-pill {
-    padding: 0.42rem 0.72rem;
-    font-size: 0.82rem;
+    flex: 1;
+    justify-content: center;
+    min-height: 40px;
+    padding: 0.46rem 0.65rem;
+    font-size: 0.84rem;
+  }
+
+  /* Hero Section: balanced above-the-fold layout */
+  .hero-section {
+    padding: 0.9rem 0 0.55rem;
+  }
+
+  .hero-card {
+    padding: 1.15rem 0.95rem;
+    border-radius: var(--radius-md);
+  }
+
+  .hero-grid {
+    gap: 1.15rem;
+  }
+
+  .hero-poster-wrap {
+    max-width: 245px;
+  }
+
+  .hero-eyebrow {
+    font-size: 0.76rem;
+    padding: 0.3rem 0.75rem;
+    line-height: 1.35;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .hero-title {
+    font-size: 1.62rem;
+  }
+
+  .hero-callout {
+    padding: 0.8rem 0.9rem;
+  }
+
+  .hero-callout-lead {
+    font-size: 0.95rem;
+  }
+
+  .hero-callout-realm,
+  .hero-subtitle {
+    font-size: 0.86rem;
   }
 
   .hero-actions {
     width: 100%;
     flex-direction: column;
+    gap: 0.55rem;
   }
 
   .hero-actions .btn {
     width: 100%;
+    min-height: 48px;
+    font-size: 0.96rem;
   }
 
   .hero-stats {
@@ -3455,19 +3561,54 @@ fieldset {
   }
 
   .hero-stat-item {
-    padding: 0.65rem 0.45rem;
+    padding: 0.65rem 0.4rem;
+  }
+
+  .hero-stat-label {
+    font-size: 0.7rem;
   }
 
   .hero-stat-value {
     font-size: 1.28rem;
   }
 
-  .sport-full-stamp-text {
-    font-size: 1.18rem;
+  .hero-stat-unit {
+    font-size: 0.74rem;
   }
 
-  .sport-full-stamp-sub {
-    font-size: 0.66rem;
+  .hero-card-divider {
+    margin: 1.1rem 0 1rem;
+  }
+
+  .hero-banner-strip {
+    padding: 0.7rem;
+    gap: 0.85rem;
+  }
+
+  .hero-banner-kicker {
+    font-size: 0.96rem;
+  }
+
+  .hero-banner-desc {
+    font-size: 0.82rem;
+  }
+
+  .hero-quota-pills {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.36rem;
+    width: 100%;
+  }
+
+  .hero-q-pill {
+    justify-content: center;
+    font-size: 0.76rem;
+    padding: 0.3rem 0.6rem;
+  }
+
+  /* Registration Form Card & Step Blocks */
+  .workspace-section {
+    padding: 0.4rem 0 2.8rem;
   }
 
   .view-tabs {
@@ -3481,73 +3622,278 @@ fieldset {
   }
 
   .form-card {
-    padding: 1.2rem;
+    padding: 1.15rem 0.9rem;
+    border-radius: var(--radius-md);
+  }
+
+  .section-head {
+    margin-bottom: 1.1rem;
+  }
+
+  .section-desc {
+    font-size: 0.86rem;
   }
 
   .form-group-block {
-    padding: 1rem;
+    padding: 0.95rem 0.8rem;
+    margin-bottom: 1.1rem;
+  }
+
+  .block-title {
+    font-size: 1.02rem;
+  }
+
+  .block-subtitle {
+    font-size: 0.84rem;
+    margin-bottom: 0.85rem;
   }
 
   .form-grid-2 {
     grid-template-columns: 1fr;
+    gap: 0.9rem;
+    margin-bottom: 0.9rem;
   }
 
-  .gender-pills {
-    grid-template-columns: 1fr;
+  /* Keep 2-choice pills (Gender & Main/Reserve) side-by-side with roomy tap height */
+  .gender-pills,
+  .choice-pills {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.55rem;
   }
 
+  .gender-pill-box,
+  .choice-pill-box {
+    min-height: 48px;
+    padding: 0.72rem 0.5rem;
+    font-size: 0.92rem;
+  }
+
+  /* Sport Selection Cards: Spacious 1-Column Horizontal Layout on Mobile */
   .sports-grid {
-    grid-template-columns: 1fr 1fr;
-    gap: 0.7rem;
+    grid-template-columns: 1fr;
+    gap: 0.78rem;
+  }
+
+  .sport-card {
+    display: grid;
+    grid-template-columns: 110px minmax(0, 1fr);
+    align-items: stretch;
+    border-radius: 16px;
+  }
+
+  .sport-card:hover:not(.is-full) {
+    transform: none;
+  }
+
+  .sport-card.is-selected {
+    transform: none;
+    box-shadow:
+      0 0 0 2.5px var(--sport-accent, var(--crimson)),
+      0 8px 20px rgba(43, 24, 28, 0.14);
+  }
+
+  .sport-card.is-selected.is-selected-reserve:not(.is-full),
+  .sport-card.is-selected.is-reserve-only:not(.is-full) {
+    box-shadow:
+      0 0 0 2.5px #f59e0b,
+      0 8px 20px rgba(180, 83, 9, 0.18);
+  }
+
+  .sport-card-media {
+    min-height: 152px;
+    height: 100%;
+  }
+
+  .sport-card-media img {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+    object-fit: cover;
+    object-position: center top;
+  }
+
+  /* Hide redundant corner badges over compact thumbnail; shown cleanly in card body instead */
+  .sport-check-badge,
+  .sport-reserve-tag {
+    display: none !important;
+  }
+
+  .sport-full-ribbon {
+    width: 145%;
+    padding: 0.34rem 0.25rem;
+  }
+
+  .sport-full-stamp-text {
+    font-size: 0.88rem;
+    letter-spacing: 0.02em;
+  }
+
+  .sport-full-stamp-sub {
+    display: none;
+  }
+
+  .sport-card-body {
+    padding: 0.72rem 0.8rem;
+    gap: 0.34rem;
+    justify-content: center;
   }
 
   .sport-card-title {
-    font-size: 0.82rem;
+    font-size: 0.88rem;
+    line-height: 1.32;
   }
 
-  .sport-role-chooser {
-    gap: 0.28rem;
+  .sport-short-pill {
+    font-size: 0.73rem;
+    padding: 0.16rem 0.52rem;
   }
 
-  .sport-role-btn {
-    padding: 0.36rem 0.24rem;
+  .sport-select-pill {
+    font-size: 0.74rem;
+    padding: 0.3rem 0.62rem;
   }
 
-  .sport-role-btn-title {
-    font-size: 0.68rem;
+  .sport-quota-box {
+    margin-top: 0.1rem;
+    padding-top: 0.15rem;
+    gap: 0.35rem;
   }
 
-  .sport-role-btn-sub {
-    font-size: 0.62rem;
+  .sport-live-count {
+    font-size: 0.76rem;
+  }
+
+  .sport-quota-pills {
+    gap: 0.32rem;
+  }
+
+  .q-pill {
+    font-size: 0.72rem;
+    padding: 0.2rem 0.48rem;
+  }
+
+  .sport-card-note {
+    font-size: 0.74rem;
+    padding: 0.34rem 0.52rem;
+  }
+
+  .sport-step-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.6rem;
+  }
+
+  .sport-step-bar .btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .chosen-sports-banner {
+    padding: 0.7rem 0.85rem;
+    font-size: 0.84rem;
   }
 
   .submit-bar {
     flex-direction: column;
     align-items: stretch;
+    gap: 0.75rem;
+  }
+
+  .selected-summary {
+    font-size: 0.86rem;
   }
 
   .btn-submit {
     width: 100%;
+    min-height: 50px;
+    font-size: 1rem;
   }
 
+  /* Public Realtime Dashboard & Staff Portal Toolbar */
+  .dashboard-toolbar {
+    padding: 0.95rem;
+    gap: 0.85rem;
+    border-radius: var(--radius-md);
+  }
+
+  .toolbar-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.5rem;
+  }
+
+  .toolbar-actions > .btn {
+    width: 100%;
+    min-height: 40px;
+    padding: 0.48rem 0.7rem;
+  }
+
+  .export-group {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.42rem;
+    width: 100%;
+  }
+
+  .export-group .btn {
+    width: 100%;
+    min-height: 38px;
+    padding: 0.42rem 0.4rem;
+    font-size: 0.8rem;
+  }
+
+  /* KPI Grid */
   .kpi-grid {
     grid-template-columns: 1fr 1fr;
-    gap: 0.7rem;
+    gap: 0.65rem;
   }
 
   .kpi-card {
-    padding: 0.9rem;
-    gap: 0.6rem;
+    padding: 0.85rem 0.8rem;
+    gap: 0.55rem;
+    border-radius: var(--radius-md);
   }
 
   .kpi-icon {
-    width: 40px;
-    height: 40px;
-    font-size: 1.15rem;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    font-size: 1.1rem;
+  }
+
+  .kpi-label {
+    font-size: 0.74rem;
   }
 
   .kpi-value {
-    font-size: 1.35rem;
+    font-size: 1.3rem;
+  }
+
+  .kpi-value-sm {
+    font-size: 0.98rem;
+  }
+
+  .kpi-sub {
+    font-size: 0.72rem;
+  }
+
+  /* Charts & Table Cards */
+  .chart-card,
+  .table-card,
+  .quota-manager-card {
+    padding: 1.05rem 0.9rem;
+    border-radius: var(--radius-md);
+  }
+
+  .chart-wrap {
+    min-height: 240px;
+  }
+
+  .table-header {
+    align-items: stretch;
+    gap: 0.75rem;
   }
 
   .search-box,
@@ -3559,6 +3905,156 @@ fieldset {
 
   .table-controls {
     width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .table-controls .search-box {
+    flex: 1 1 100%;
+  }
+
+  .table-controls .select-box {
+    flex: 1 1 140px;
+  }
+
+  .sport-filter-chips {
+    gap: 0.4rem;
+  }
+
+  .filter-chip {
+    min-height: 36px;
+    padding: 0.36rem 0.74rem;
+    font-size: 0.82rem;
+  }
+
+  /* Staff Portal: Login, Quota Manager & CRUD Modal on Mobile */
+  .admin-main {
+    padding: 1.1rem 0 3rem;
+  }
+
+  .admin-login-wrap {
+    padding: 1rem 0;
+  }
+
+  .admin-login-card {
+    padding: 1.65rem 1.15rem;
+    border-radius: var(--radius-md);
+  }
+
+  .admin-login-card h1 {
+    font-size: 1.38rem;
+  }
+
+  .quota-manager-head {
+    gap: 0.75rem;
+  }
+
+  .quota-manager-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.5rem;
+  }
+
+  .quota-manager-actions .btn {
+    width: 100%;
+    min-height: 40px;
+  }
+
+  .quota-sport-card {
+    padding: 0.85rem;
+  }
+
+  .quota-input-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+
+  .quota-stepper {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .quota-step-btn {
+    min-width: 38px;
+    height: 38px;
+  }
+
+  .quota-num-input {
+    flex: 1;
+    min-width: 0;
+    height: 38px;
+  }
+
+  .quota-card-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .quota-save-state {
+    text-align: center;
+  }
+
+  .quota-sport-save-btn {
+    width: 100%;
+    min-height: 40px;
+  }
+
+  .admin-sport-checks {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-sport-role-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+
+  .admin-sport-role-btns {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    width: 100%;
+  }
+
+  .admin-role-opt {
+    min-height: 38px;
+    text-align: center;
+  }
+
+  .admin-modal-actions {
+    flex-direction: column-reverse;
+  }
+
+  .admin-modal-actions .btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  /* Modals & Toast safe fit on mobile screens */
+  .modal-backdrop {
+    padding: 0.75rem;
+  }
+
+  .modal-card {
+    padding: 1.45rem 1.15rem;
+    max-height: 92dvh;
+    overflow-y: auto;
+    border-radius: var(--radius-md);
+  }
+
+  .modal-lightbox {
+    padding: 0.5rem;
+  }
+
+  .toast {
+    width: max-content;
+    max-width: calc(100vw - 1.5rem);
+    text-align: center;
+    padding: 0.68rem 1.05rem;
+    font-size: 0.84rem;
+    bottom: max(1rem, env(safe-area-inset-bottom));
   }
 
   /* Transform table into clean stacked cards on mobile */
@@ -3584,11 +4080,12 @@ fieldset {
 
   .data-table tbody td {
     border: none;
-    padding: 0.25rem 0;
+    padding: 0.28rem 0;
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
     gap: 0.75rem;
+    text-align: right;
   }
 
   .data-table tbody td::before {
@@ -3597,10 +4094,66 @@ fieldset {
     font-weight: 600;
     color: var(--ink-muted);
     flex-shrink: 0;
+    text-align: left;
   }
 
-  .data-table tbody td[data-label="กีฬาที่สมัคร"] {
+  .data-table tbody td[data-label="กีฬาที่สมัคร"],
+  .data-table tbody td[data-label="จัดการ"] {
     flex-direction: column;
-    gap: 0.35rem;
+    align-items: stretch;
+    gap: 0.4rem;
+    text-align: left;
+  }
+
+  .data-table tbody td[data-label="เบอร์โทรเต็ม"] .admin-phone-cell {
+    align-items: flex-end;
+  }
+
+  .data-table tbody td[data-label="จัดการ"] {
+    margin-top: 0.3rem;
+    padding-top: 0.55rem;
+    border-top: 1px dashed var(--border);
+  }
+
+  .data-table tbody td[data-label="จัดการ"] .row-actions {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    width: 100%;
+    gap: 0.45rem;
+  }
+
+  .data-table tbody td[data-label="จัดการ"] .row-act-btn {
+    min-height: 38px;
+    text-align: center;
+  }
+}
+
+@media (max-width: 390px) {
+  .sport-card {
+    grid-template-columns: 102px minmax(0, 1fr);
+  }
+
+  .sport-card-media {
+    min-height: 144px;
+  }
+
+  .sport-card-body {
+    padding: 0.66rem 0.72rem;
+    gap: 0.3rem;
+  }
+
+  .sport-card-title {
+    font-size: 0.84rem;
+  }
+
+  .q-pill {
+    font-size: 0.68rem;
+    padding: 0.16rem 0.4rem;
+  }
+
+  .gender-pill-box,
+  .choice-pill-box {
+    font-size: 0.88rem;
+    padding: 0.68rem 0.4rem;
   }
 }

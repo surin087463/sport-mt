@@ -105,6 +105,32 @@ test("validateRegistrationPayload enforces only ชาย and หญิง and r
     assert.equal(ok.data.maskedPhone, "08x-xxx-5432");
     assert.equal(ok.data.sports.length, 3);
   }
+
+  // Unified playerRole applies cleanly to all selected sports and rejects invalid roles
+  const unifiedReserve = validateRegistrationPayload({
+    fullName: "คุณทดสอบ ตัวสำรอง",
+    department: "แผนกสื่อสารองค์กร",
+    gender: "หญิง",
+    playerRole: "reserve",
+    phone: "081-234-5678",
+    sports: [SPORT_NAMES[0], SPORT_NAMES[2]],
+  });
+  assert.equal(unifiedReserve.valid, true);
+  assert.deepEqual(unifiedReserve.data.sportChoices, {
+    [SPORT_NAMES[0]]: "reserve",
+    [SPORT_NAMES[2]]: "reserve",
+  });
+
+  const invalidUnifiedRole = validateRegistrationPayload({
+    fullName: "คุณทดสอบ ผิดตำแหน่ง",
+    department: "แผนกสื่อสารองค์กร",
+    gender: "ชาย",
+    playerRole: "captain",
+    phone: "081-234-5678",
+    sports: [SPORT_NAMES[0]],
+  });
+  assert.equal(invalidUnifiedRole.valid, false);
+  assert.ok(invalidUnifiedRole.errors.playerRole);
 });
 
 test("DEFAULT_SPORT_QUOTAS matches main+reserve limits and parses 10-col, 7-col, and legacy 8-col sheets", () => {
@@ -460,9 +486,32 @@ test("Encoded portal URLs hide admin, survey hides portal link, and third gender
       "styles.css must hide check badge ONLY on full cards",
     );
     assert.ok(
-      stylesCss.includes(".sport-role-btn.sport-role-main.is-active {") &&
-        stylesCss.includes(".sport-role-btn.sport-role-reserve.is-active {"),
-      "styles.css must style active main and reserve role buttons",
+      stylesCss.includes(".choice-pill-reserve input:checked + .choice-pill-box {") &&
+        stylesCss.includes(".sport-select-pill.is-selected {"),
+      "styles.css must style relocated role choice pills and sport card selection pills",
+    );
+
+    // Verify ลงตัวจริง / ลงตัวสำรอง was moved from sport cards to Step 2 right after เพศ
+    assert.equal(
+      appJs.includes("sport-role-chooser"),
+      false,
+      "app.js must not render main/reserve role chooser buttons inside sport cards",
+    );
+    const stepInfoIdx = indexHtml.indexOf('id="step-info"');
+    const genderIdx = indexHtml.indexOf('name="gender"');
+    const roleIdx = indexHtml.indexOf('name="playerRole"');
+    const phoneIdx = indexHtml.indexOf('id="phone"');
+    assert.ok(stepInfoIdx > 0, "index.html must contain step-info section");
+    assert.ok(
+      stepInfoIdx < genderIdx && genderIdx < roleIdx && roleIdx < phoneIdx,
+      "playerRole 2-choice selector must appear inside step-info immediately after gender and before phone",
+    );
+    assert.ok(
+      indexHtml.includes('name="playerRole" value="main"') &&
+        indexHtml.includes('name="playerRole" value="reserve"') &&
+        indexHtml.includes("ลงตัวจริง") &&
+        indexHtml.includes("ลงตัวสำรอง"),
+      "index.html must provide ลงตัวจริง and ลงตัวสำรอง radio choices",
     );
 
     for (const forbidden of ["/admin", "admin.html", PORTAL_PAGE_SLUG, PORTAL_API_SLUG]) {

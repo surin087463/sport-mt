@@ -165,6 +165,17 @@ export function validateRegistrationPayload(payload) {
   const rawChoices =
     payload.sportChoices && typeof payload.sportChoices === "object" ? payload.sportChoices : {};
 
+  // Support optional unified applicant role (`playerRole` / `role`) as fallback for per-sport choices
+  const rawDefaultRole = payload.playerRole ?? payload.role;
+  let defaultRole = null;
+  let invalidDefaultRole = false;
+  if (rawDefaultRole !== undefined && rawDefaultRole !== null && rawDefaultRole !== "") {
+    defaultRole = normalizeSportRole(rawDefaultRole);
+    if (!defaultRole) {
+      invalidDefaultRole = true;
+    }
+  }
+
   const sports = [];
   const sportChoices = {};
   let invalidRoleFound = false;
@@ -177,7 +188,7 @@ export function validateRegistrationPayload(payload) {
     }
 
     const explicitRaw =
-      parsed.sport in rawChoices ? rawChoices[parsed.sport] : parsed.role;
+      parsed.sport in rawChoices ? rawChoices[parsed.sport] : parsed.role ?? defaultRole;
     if (explicitRaw !== undefined && explicitRaw !== null && explicitRaw !== "") {
       const normalizedRole = normalizeSportRole(explicitRaw);
       if (!normalizedRole) {
@@ -186,6 +197,10 @@ export function validateRegistrationPayload(payload) {
         sportChoices[parsed.sport] = normalizedRole;
       }
     }
+  }
+
+  if (invalidDefaultRole) {
+    errors.playerRole = "กรุณาเลือกตำแหน่งการสมัครให้ถูกต้อง (ลงตัวจริง หรือ ลงตัวสำรอง)";
   }
 
   if (sports.length === 0) {

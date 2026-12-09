@@ -249,8 +249,9 @@
                   <span class="section-chip">ลงทะเบียนนักกีฬา Show Proud • ขั้นตอนง่ายๆ 2 ส่วน</span>
                   <h2>ระบบแสวงหานักกีฬาฮาเฮทีมสีแดง ✨</h2>
                   <p class="section-desc">
-                    เริ่มจากคลิกเลือกชนิดกีฬาและตำแหน่งที่ต้องการลงแข่ง (<strong>ลงตัวจริง</strong> หรือ <strong>ลงตัวสำรอง</strong>)
-                    แล้วกรอกข้อมูลผู้สมัครให้ครบทุกช่อง (<span class="req-star">*</span> บังคับกรอกทุกช่อง)
+                    เริ่มจากแตะเลือกชนิดกีฬาที่อยากร่วมสนุก แล้วกรอกข้อมูลผู้สมัครพร้อมเลือก
+                    <strong>ลงตัวจริง</strong> หรือ <strong>ลงตัวสำรอง</strong> ให้ครบทุกช่อง
+                    (<span class="req-star">*</span> บังคับกรอกทุกช่อง)
                   </p>
                 </div>
               </div>
@@ -275,8 +276,9 @@
                     <span class="req-star" aria-hidden="true">*</span>
                   </legend>
                   <p class="block-subtitle">
-                    กดปุ่ม <strong>ลงตัวจริง</strong> หรือ <strong>ลงตัวสำรอง</strong> บนการ์ดกีฬาที่ต้องการได้เลย —
+                    แตะเลือกการ์ดกีฬาที่ต้องการได้เลย —
                     <strong>1 คนเลือกได้หลายชนิดกีฬา (ตามโควต้าที่เปิดรับ)</strong>
+                    แล้วเลือกตำแหน่ง <strong>ลงตัวจริง</strong> หรือ <strong>ลงตัวสำรอง</strong> ในส่วนข้อมูลผู้สมัครด้านล่าง
                   </p>
 
                   <div class="quota-notice-bar hidden" id="quota-gender-notice" role="status"></div>
@@ -350,19 +352,19 @@
                         เพศ <span class="req-star" aria-hidden="true">*</span>
                       </span>
                       <div
-                        class="gender-pills"
+                        class="gender-pills choice-pills"
                         role="radiogroup"
                         aria-labelledby="gender-label"
                       >
-                        <label class="gender-pill">
+                        <label class="gender-pill choice-pill">
                           <input type="radio" name="gender" value="ชาย" required />
-                          <span class="gender-pill-box">
+                          <span class="gender-pill-box choice-pill-box">
                             <span aria-hidden="true">🙋‍♂️</span> ชาย
                           </span>
                         </label>
-                        <label class="gender-pill">
+                        <label class="gender-pill choice-pill">
                           <input type="radio" name="gender" value="หญิง" required />
-                          <span class="gender-pill-box">
+                          <span class="gender-pill-box choice-pill-box">
                             <span aria-hidden="true">🙋‍♀️</span> หญิง
                           </span>
                         </label>
@@ -373,6 +375,36 @@
                       <p class="field-error" id="err-gender" role="alert"></p>
                     </div>
 
+                    <div class="field">
+                      <span class="field-label" id="player-role-label">
+                        ตำแหน่งที่ต้องการลงสมัคร <span class="req-star" aria-hidden="true">*</span>
+                      </span>
+                      <div
+                        class="gender-pills choice-pills role-pills"
+                        role="radiogroup"
+                        aria-labelledby="player-role-label"
+                      >
+                        <label class="gender-pill choice-pill choice-pill-main">
+                          <input type="radio" name="playerRole" value="main" required />
+                          <span class="gender-pill-box choice-pill-box">
+                            <span aria-hidden="true">🏅</span> ลงตัวจริง
+                          </span>
+                        </label>
+                        <label class="gender-pill choice-pill choice-pill-reserve">
+                          <input type="radio" name="playerRole" value="reserve" required />
+                          <span class="gender-pill-box choice-pill-box">
+                            <span aria-hidden="true">🛡️</span> ลงตัวสำรอง
+                          </span>
+                        </label>
+                      </div>
+                      <p class="field-hint" id="role-quota-hint">
+                        ✨ ระบบจะตรวจสอบโควต้าว่างของตัวจริง / ตัวสำรองตามกีฬาและเพศที่เลือกให้อัตโนมัติ
+                      </p>
+                      <p class="field-error" id="err-playerRole" role="alert"></p>
+                    </div>
+                  </div>
+
+                  <div class="form-row-single">
                     <div class="field">
                       <label for="phone">
                         เบอร์โทร (ตามตัวคุณได้)
@@ -402,7 +434,7 @@
 
                 <div class="submit-bar">
                   <div class="selected-summary" id="submit-sports-summary">
-                    กรุณาเลือกกีฬาและกรอกข้อมูลให้ครบทั้ง 5 ช่อง
+                    กรุณาเลือกกีฬาและกรอกข้อมูลผู้สมัครให้ครบทุกช่อง
                   </div>
                   <button type="submit" class="btn btn-primary btn-submit btn-shimmer" id="submit-btn">
                     <span class="submit-text">ยืนยันการสมัครแข่ง 🔥</span>
