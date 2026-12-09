@@ -96,6 +96,7 @@ const state = {
   registrations: [],
   quotas: structuredClone(DEFAULT_QUOTAS),
   quotaStatus: {},
+  selectedSportChoices: {},
   summary: {
     totalAthletes: 0,
     totalSportEntries: 0,
@@ -186,12 +187,22 @@ const el = {
 // ============================================================================
 // Quota Calculation Helpers (mirrors backend logic for instant UI updates)
 // ============================================================================
+function normalizeSportRole(raw) {
+  if (!raw) return null;
+  const text = String(raw).trim().toLowerCase();
+  if (text === "main" || text === "ตัวจริง") return "main";
+  if (text === "reserve" || text === "ตัวสำรอง" || text === "สำรอง") return "reserve";
+  return null;
+}
+
 function annotateRegistrationsLocally(registrations = state.registrations, quotas = state.quotas) {
   const running = {};
   for (const sp of SPORTS) {
     running[sp.id] = {
-      total: 0,
-      byGender: Object.fromEntries(GENDERS.map((g) => [g, 0])),
+      mainTotal: 0,
+      reserveTotal: 0,
+      mainByGender: Object.fromEntries(GENDERS.map((g) => [g, 0])),
+      reserveByGender: Object.fromEntries(GENDERS.map((g) => [g, 0])),
     };
   }
 
@@ -200,47 +211,46 @@ function annotateRegistrationsLocally(registrations = state.registrations, quota
     const reg = registrations[i];
     const gender = reg?.gender;
     const sportRoles = {};
+    const sportChoices = {};
 
     for (const spName of reg?.sports || []) {
       const sp = SPORT_BY_NAME.get(spName);
       if (!sp) continue;
       const q = quotas?.[sp.id] || DEFAULT_QUOTAS[sp.id];
       const tracker = running[sp.id];
-      tracker.total += 1;
-      if (gender && gender in tracker.byGender) {
-        tracker.byGender[gender] += 1;
-      }
+      const isGenderMode = q.mode === "by_gender" && gender && gender in tracker.mainByGender;
+      const mainCap = isGenderMode ? q.limits?.[gender] || 0 : q.totalLimit || 0;
+      const reserveCap = isGenderMode ? q.reserveLimits?.[gender] || 0 : q.totalReserve || 0;
+      const curMain = isGenderMode ? tracker.mainByGender[gender] : tracker.mainTotal;
 
-      let rank = tracker.total;
-      let mainCap = q.totalLimit || 0;
-      let reserveCap = q.totalReserve || 0;
+      const explicit = normalizeSportRole(reg?.sportChoices?.[spName] ?? reg?.sportRoles?.[spName]?.role);
+      const effectiveRole = explicit || (curMain < mainCap ? "main" : "reserve");
 
-      if (q.mode === "by_gender" && gender && gender in tracker.byGender) {
-        rank = tracker.byGender[gender];
-        mainCap = q.limits?.[gender] || 0;
-        reserveCap = q.reserveLimits?.[gender] || 0;
-      }
-
-      if (rank <= mainCap) {
-        sportRoles[spName] = { sportId: sp.id, role: "main", label: "ตัวจริง", slotNumber: rank };
-      } else if (rank <= mainCap + reserveCap) {
-        sportRoles[spName] = {
-          sportId: sp.id,
-          role: "reserve",
-          label: "ตัวสำรอง",
-          slotNumber: rank - mainCap,
-        };
+      let slotNumber = 0;
+      let tierCap = 0;
+      if (effectiveRole === "reserve") {
+        tracker.reserveTotal += 1;
+        if (gender && gender in tracker.reserveByGender) tracker.reserveByGender[gender] += 1;
+        slotNumber = isGenderMode ? tracker.reserveByGender[gender] : tracker.reserveTotal;
+        tierCap = reserveCap;
       } else {
-        sportRoles[spName] = {
-          sportId: sp.id,
-          role: "overflow",
-          label: "เกินโควต้า",
-          slotNumber: rank - mainCap,
-        };
+        tracker.mainTotal += 1;
+        if (gender && gender in tracker.mainByGender) tracker.mainByGender[gender] += 1;
+        slotNumber = isGenderMode ? tracker.mainByGender[gender] : tracker.mainTotal;
+        tierCap = mainCap;
       }
+
+      sportChoices[spName] = effectiveRole;
+      sportRoles[spName] = {
+        sportId: sp.id,
+        role: effectiveRole,
+        label: effectiveRole === "reserve" ? "ตัวสำรอง" : "ตัวจริง",
+        slotNumber,
+        isOverflow: slotNumber > tierCap,
+      };
     }
 
-    annotated[i] = { ...reg, sportRoles };
+    annotated[i] = { ...reg, sportChoices, sportRoles };
   }
 
   return annotated;
@@ -271,15 +281,14 @@ function computeQuotaStatusLocally(registrations = state.registrations, quotas =
       if (reg.gender && reg.gender in bucket.byGender) {
         bucket.byGender[reg.gender] += 1;
       }
-      if (roleInfo?.role === "main") {
-        bucket.mainTotal += 1;
-        if (reg.gender && reg.gender in bucket.mainByGender) bucket.mainByGender[reg.gender] += 1;
-      } else if (roleInfo?.role === "reserve") {
+      if (roleInfo?.role === "reserve") {
         bucket.reserveTotal += 1;
         if (reg.gender && reg.gender in bucket.reserveByGender) bucket.reserveByGender[reg.gender] += 1;
       } else {
-        bucket.overflowTotal += 1;
+        bucket.mainTotal += 1;
+        if (reg.gender && reg.gender in bucket.mainByGender) bucket.mainByGender[reg.gender] += 1;
       }
+      if (roleInfo?.isOverflow) bucket.overflowTotal += 1;
     }
   }
 
@@ -295,14 +304,16 @@ function computeQuotaStatusLocally(registrations = state.registrations, quotas =
     const mainRemainingByGender = {};
     const reserveRemainingByGender = {};
     const remainingByGender = {};
+    const mainStatusByGender = {};
+    const reserveStatusByGender = {};
     const genderStatus = {};
     const nextRoleByGender = {};
 
     let mainCapacity = 0;
     let reserveCapacity = 0;
     let capacity = 0;
-    let mainUsedTotal = counts.mainTotal;
-    let reserveUsedTotal = counts.reserveTotal;
+    const mainUsedTotal = counts.mainTotal;
+    const reserveUsedTotal = counts.reserveTotal;
     let mainRemainingTotal = 0;
     let reserveRemainingTotal = 0;
     let remainingTotal = 0;
@@ -317,16 +328,13 @@ function computeQuotaStatusLocally(registrations = state.registrations, quotas =
         const mainLim = q.limits?.[g] || 0;
         const resLim = q.reserveLimits?.[g] || 0;
         const capG = mainLim + resLim;
-        const usedG = usedByGender[g] || 0;
-        const mainUsedG = Math.min(usedG, mainLim);
-        const resUsedG = Math.max(0, Math.min(usedG - mainLim, resLim));
+        const mainUsedG = mainUsedByGender[g] || 0;
+        const resUsedG = reserveUsedByGender[g] || 0;
         const mainRemG = Math.max(0, mainLim - mainUsedG);
         const resRemG = Math.max(0, resLim - resUsedG);
         const remG = mainRemG + resRemG;
 
         totalLimitsByGender[g] = capG;
-        mainUsedByGender[g] = mainUsedG;
-        reserveUsedByGender[g] = resUsedG;
         mainRemainingByGender[g] = mainRemG;
         reserveRemainingByGender[g] = resRemG;
         remainingByGender[g] = remG;
@@ -335,33 +343,42 @@ function computeQuotaStatusLocally(registrations = state.registrations, quotas =
         reserveRemainingTotal += resRemG;
         remainingTotal += remG;
 
-        if (capG <= 0) {
+        mainStatusByGender[g] = mainLim <= 0 ? "closed" : mainUsedG >= mainLim ? "full" : "open";
+        reserveStatusByGender[g] = resLim <= 0 ? "closed" : resUsedG >= resLim ? "full" : "open";
+
+        if (mainStatusByGender[g] === "open" || reserveStatusByGender[g] === "open") {
+          genderStatus[g] = "open";
+          nextRoleByGender[g] = mainStatusByGender[g] === "open" ? "main" : "reserve";
+          isFullOverall = false;
+        } else if (capG <= 0) {
           genderStatus[g] = "closed";
           nextRoleByGender[g] = "closed";
-        } else if (usedG >= capG) {
+        } else {
           genderStatus[g] = "full";
           nextRoleByGender[g] = "full";
-        } else {
-          genderStatus[g] = "open";
-          nextRoleByGender[g] = mainRemG > 0 ? "main" : "reserve";
-          isFullOverall = false;
         }
       }
-      mainUsedTotal = mainUsedByGender["ชาย"] + mainUsedByGender["หญิง"];
-      reserveUsedTotal = reserveUsedByGender["ชาย"] + reserveUsedByGender["หญิง"];
     } else {
       const allowed = Array.isArray(q.allowedGenders) ? q.allowedGenders : GENDERS;
       mainCapacity = q.totalLimit || 0;
       reserveCapacity = q.totalReserve || 0;
       capacity = mainCapacity + reserveCapacity;
-      mainUsedTotal = Math.min(usedTotal, mainCapacity);
-      reserveUsedTotal = Math.max(0, Math.min(usedTotal - mainCapacity, reserveCapacity));
+      const hasAllowed = allowed.length > 0;
 
-      mainRemainingTotal = allowed.length > 0 ? Math.max(0, mainCapacity - mainUsedTotal) : 0;
-      reserveRemainingTotal = allowed.length > 0 ? Math.max(0, reserveCapacity - reserveUsedTotal) : 0;
+      mainRemainingTotal = hasAllowed ? Math.max(0, mainCapacity - mainUsedTotal) : 0;
+      reserveRemainingTotal = hasAllowed ? Math.max(0, reserveCapacity - reserveUsedTotal) : 0;
       remainingTotal = mainRemainingTotal + reserveRemainingTotal;
-      const poolFull = capacity <= 0 || allowed.length === 0 || usedTotal >= capacity;
-      isFullOverall = poolFull;
+
+      const mainPoolStatus =
+        !hasAllowed || mainCapacity <= 0 ? "closed" : mainUsedTotal >= mainCapacity ? "full" : "open";
+      const reservePoolStatus =
+        !hasAllowed || reserveCapacity <= 0
+          ? "closed"
+          : reserveUsedTotal >= reserveCapacity
+            ? "full"
+            : "open";
+      const poolOpen = mainPoolStatus === "open" || reservePoolStatus === "open";
+      isFullOverall = !poolOpen;
 
       for (const g of GENDERS) {
         totalLimitsByGender[g] = allowed.includes(g) ? capacity : 0;
@@ -369,26 +386,47 @@ function computeQuotaStatusLocally(registrations = state.registrations, quotas =
           mainRemainingByGender[g] = 0;
           reserveRemainingByGender[g] = 0;
           remainingByGender[g] = 0;
+          mainStatusByGender[g] = "closed";
+          reserveStatusByGender[g] = "closed";
           genderStatus[g] = "closed";
           nextRoleByGender[g] = "closed";
-        } else if (poolFull) {
-          mainRemainingByGender[g] = 0;
-          reserveRemainingByGender[g] = 0;
-          remainingByGender[g] = 0;
-          genderStatus[g] = "full";
-          nextRoleByGender[g] = "full";
         } else {
           mainRemainingByGender[g] = mainRemainingTotal;
           reserveRemainingByGender[g] = reserveRemainingTotal;
           remainingByGender[g] = remainingTotal;
-          genderStatus[g] = "open";
-          nextRoleByGender[g] = mainRemainingTotal > 0 ? "main" : "reserve";
+          mainStatusByGender[g] = mainPoolStatus;
+          reserveStatusByGender[g] = reservePoolStatus;
+          if (poolOpen) {
+            genderStatus[g] = "open";
+            nextRoleByGender[g] = mainPoolStatus === "open" ? "main" : "reserve";
+          } else if (capacity <= 0) {
+            genderStatus[g] = "closed";
+            nextRoleByGender[g] = "closed";
+          } else {
+            genderStatus[g] = "full";
+            nextRoleByGender[g] = "full";
+          }
         }
       }
     }
 
+    const allowedList = Array.isArray(q.allowedGenders) ? q.allowedGenders : GENDERS;
+    const mainStatusOverall =
+      allowedList.length === 0 || mainCapacity <= 0
+        ? "closed"
+        : mainRemainingTotal > 0
+          ? "open"
+          : "full";
+    const reserveStatusOverall =
+      allowedList.length === 0 || reserveCapacity <= 0
+        ? "closed"
+        : reserveRemainingTotal > 0
+          ? "open"
+          : "full";
     const isReserveOnlyOverall =
       !isFullOverall && mainRemainingTotal === 0 && reserveRemainingTotal > 0;
+    const isMainOnlyOverall =
+      !isFullOverall && reserveRemainingTotal === 0 && mainRemainingTotal > 0;
 
     statusMap[sp.id] = {
       sportId: sp.id,
@@ -403,7 +441,7 @@ function computeQuotaStatusLocally(registrations = state.registrations, quotas =
       mainCapacity,
       reserveCapacity,
       capacity,
-      allowedGenders: [...(q.allowedGenders || [])],
+      allowedGenders: [...allowedList],
       usedTotal,
       usedByGender,
       mainUsedTotal,
@@ -417,13 +455,38 @@ function computeQuotaStatusLocally(registrations = state.registrations, quotas =
       mainRemainingByGender,
       reserveRemainingByGender,
       remainingByGender,
+      mainStatusByGender,
+      reserveStatusByGender,
+      mainStatusOverall,
+      reserveStatusOverall,
       genderStatus,
       nextRoleByGender,
       isReserveOnlyOverall,
+      isMainOnlyOverall,
       isFullOverall,
     };
   }
   return statusMap;
+}
+
+function getRoleAvailability(status, selectedGender, role) {
+  if (!status) {
+    return { open: true, status: "open", remaining: 0 };
+  }
+  if (selectedGender) {
+    const tierSt =
+      role === "reserve"
+        ? status.reserveStatusByGender?.[selectedGender]
+        : status.mainStatusByGender?.[selectedGender];
+    const rem =
+      role === "reserve"
+        ? status.reserveRemainingByGender?.[selectedGender]
+        : status.mainRemainingByGender?.[selectedGender];
+    return { open: tierSt === "open", status: tierSt || "closed", remaining: rem || 0 };
+  }
+  const tierSt = role === "reserve" ? status.reserveStatusOverall : status.mainStatusOverall;
+  const rem = role === "reserve" ? status.reserveRemainingTotal : status.mainRemainingTotal;
+  return { open: tierSt === "open", status: tierSt || "closed", remaining: rem || 0 };
 }
 
 function getSelectedGender() {
@@ -671,34 +734,58 @@ function switchTab(tabName, { scrollIntoView = false } = {}) {
 }
 
 // ============================================================================
-// Registration Form & Sport Cards with Dynamic Quotas + "เต็มแล้ว" Overlay
+// Registration Form & Sport Cards with Explicit Main / Reserve Role Selection
 // ============================================================================
+function selectSportRole(sport, role) {
+  const status = state.quotaStatus?.[sport.id];
+  const selectedGender = getSelectedGender();
+
+  if (!role) {
+    delete state.selectedSportChoices[sport.name];
+  } else {
+    const roleAvail = getRoleAvailability(status, selectedGender, role);
+    if (!roleAvail.open) return;
+
+    if (state.selectedSportChoices[sport.name] === role) {
+      delete state.selectedSportChoices[sport.name];
+    } else {
+      state.selectedSportChoices[sport.name] = role;
+    }
+  }
+
+  const card = el.sportsSelector.querySelector(`.sport-card[data-sport-id="${sport.id}"]`);
+  syncSportCardSelectionUI(card, sport);
+  updateSelectedSportsSummary();
+  clearFieldError("sports");
+}
+
 function renderSportSelectorCards() {
   el.sportsSelector.textContent = "";
 
   SPORTS.forEach((sport, idx) => {
-    const label = document.createElement("label");
-    label.className = "sport-card";
-    label.style.setProperty("--sport-accent", sport.accent);
-    label.style.setProperty("--sport-soft", sport.soft);
-    label.style.setProperty("--card-stagger", `${idx * 70}ms`);
-    label.dataset.sportId = sport.id;
-    label.dataset.sportName = sport.name;
+    const card = document.createElement("div");
+    card.className = "sport-card";
+    card.setAttribute("role", "group");
+    card.setAttribute("aria-label", sport.name);
+    card.style.setProperty("--sport-accent", sport.accent);
+    card.style.setProperty("--sport-soft", sport.soft);
+    card.style.setProperty("--card-stagger", `${idx * 70}ms`);
+    card.dataset.sportId = sport.id;
+    card.dataset.sportName = sport.name;
 
-    const checkbox = document.createElement("input");
-    checkbox.type = "checkbox";
-    checkbox.name = "sports";
-    checkbox.value = sport.name;
-
-    checkbox.addEventListener("change", () => {
-      if (checkbox.disabled) {
-        checkbox.checked = false;
+    // Clicking card area outside role buttons smart-toggles selection
+    card.addEventListener("click", () => {
+      if (card.classList.contains("is-full")) return;
+      if (state.selectedSportChoices[sport.name]) {
+        selectSportRole(sport, null);
         return;
       }
-      label.classList.toggle("is-selected", checkbox.checked);
-      syncSportCardStatusBar(label, sport.id);
-      updateSelectedSportsSummary();
-      clearFieldError("sports");
+      const status = state.quotaStatus?.[sport.id];
+      const selectedGender = getSelectedGender();
+      const mainAvail = getRoleAvailability(status, selectedGender, "main");
+      const resAvail = getRoleAvailability(status, selectedGender, "reserve");
+      if (mainAvail.open) selectSportRole(sport, "main");
+      else if (resAvail.open) selectSportRole(sport, "reserve");
     });
 
     const media = document.createElement("div");
@@ -780,38 +867,118 @@ function renderSportSelectorCards() {
     pillsWrap.className = "sport-quota-pills";
     pillsWrap.dataset.quotaPills = sport.id;
 
-    const selectStatus = document.createElement("div");
-    selectStatus.className = "sport-select-status";
-    selectStatus.textContent = "+ แตะเพื่อเลือกกีฬานี้";
-
     quotaBox.append(quotaHead, barTrack, pillsWrap);
-    body.append(title, quotaBox, selectStatus);
-    label.append(checkbox, media, body);
 
-    el.sportsSelector.appendChild(label);
+    // Explicit Main vs Reserve 2-button role selector
+    const chooser = document.createElement("div");
+    chooser.className = "sport-role-chooser";
+    chooser.setAttribute("role", "group");
+    chooser.setAttribute("aria-label", `เลือกตำแหน่งของกีฬา ${sport.shortName}`);
+
+    const mainBtn = document.createElement("button");
+    mainBtn.type = "button";
+    mainBtn.className = "sport-role-btn sport-role-main";
+    mainBtn.dataset.role = "main";
+    mainBtn.setAttribute("aria-pressed", "false");
+    const mainBtnTitle = document.createElement("span");
+    mainBtnTitle.className = "sport-role-btn-title";
+    mainBtnTitle.textContent = "ลงตัวจริง";
+    const mainBtnSub = document.createElement("small");
+    mainBtnSub.className = "sport-role-btn-sub";
+    mainBtnSub.textContent = "ว่าง 0";
+    mainBtn.append(mainBtnTitle, mainBtnSub);
+    mainBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      selectSportRole(sport, "main");
+    });
+
+    const reserveBtn = document.createElement("button");
+    reserveBtn.type = "button";
+    reserveBtn.className = "sport-role-btn sport-role-reserve";
+    reserveBtn.dataset.role = "reserve";
+    reserveBtn.setAttribute("aria-pressed", "false");
+    const resBtnTitle = document.createElement("span");
+    resBtnTitle.className = "sport-role-btn-title";
+    resBtnTitle.textContent = "ลงตัวสำรอง";
+    const resBtnSub = document.createElement("small");
+    resBtnSub.className = "sport-role-btn-sub";
+    resBtnSub.textContent = "ว่าง 0";
+    reserveBtn.append(resBtnTitle, resBtnSub);
+    reserveBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      selectSportRole(sport, "reserve");
+    });
+
+    chooser.append(mainBtn, reserveBtn);
+
+    body.append(title, quotaBox, chooser);
+    card.append(media, body);
+
+    el.sportsSelector.appendChild(card);
   });
 }
 
-function syncSportCardStatusBar(card, sportId) {
-  if (!card) return;
-  const statusEl = card.querySelector(".sport-select-status");
-  const checkbox = card.querySelector('input[type="checkbox"]');
-  if (!statusEl || !checkbox) return;
+function syncSportCardSelectionUI(card, sport) {
+  if (!card || !sport) return;
+  const status = state.quotaStatus?.[sport.id];
+  const selectedGender = getSelectedGender();
+  const chosenRole = state.selectedSportChoices[sport.name] || null;
+  const isSelected = Boolean(chosenRole);
 
-  const status = state.quotaStatus?.[sportId];
-  const avail = getCardAvailability(status, getSelectedGender());
+  const mainAvail = getRoleAvailability(status, selectedGender, "main");
+  const resAvail = getRoleAvailability(status, selectedGender, "reserve");
 
-  if (!avail.selectable) {
-    statusEl.textContent = avail.stampText || "เต็มแล้ว";
-    return;
+  card.classList.toggle("is-selected", isSelected);
+  card.classList.toggle("is-selected-main", chosenRole === "main");
+  card.classList.toggle("is-selected-reserve", chosenRole === "reserve");
+
+  const checkBadge = card.querySelector(".sport-check-badge");
+  if (checkBadge) {
+    if (chosenRole === "main") {
+      checkBadge.textContent = "✓ ตัวจริง";
+    } else if (chosenRole === "reserve") {
+      checkBadge.textContent = "✓ ตัวสำรอง";
+    } else {
+      checkBadge.textContent = "✓";
+    }
   }
 
-  if (checkbox.checked) {
-    statusEl.textContent = avail.isReserveOnly ? "✓ เลือกแล้ว (ตัวสำรอง)" : "✓ เลือกแล้ว";
-    return;
+  const mainBtn = card.querySelector('.sport-role-btn[data-role="main"]');
+  const resBtn = card.querySelector('.sport-role-btn[data-role="reserve"]');
+
+  if (mainBtn) {
+    const isActive = chosenRole === "main";
+    mainBtn.disabled = !mainAvail.open;
+    mainBtn.classList.toggle("is-active", isActive);
+    mainBtn.setAttribute("aria-pressed", String(isActive));
+    const tEl = mainBtn.querySelector(".sport-role-btn-title");
+    const sEl = mainBtn.querySelector(".sport-role-btn-sub");
+    if (tEl) tEl.textContent = isActive ? "✓ เลือกตัวจริง" : "ลงตัวจริง";
+    if (sEl) {
+      sEl.textContent = mainAvail.open
+        ? `ว่าง ${mainAvail.remaining} ที่`
+        : mainAvail.status === "closed"
+          ? "ปิดรับ"
+          : "เต็มแล้ว";
+    }
   }
 
-  statusEl.textContent = avail.isReserveOnly ? "+ แตะเพื่อเลือก (ตัวสำรอง)" : "+ แตะเพื่อเลือกกีฬานี้";
+  if (resBtn) {
+    const isActive = chosenRole === "reserve";
+    resBtn.disabled = !resAvail.open;
+    resBtn.classList.toggle("is-active", isActive);
+    resBtn.setAttribute("aria-pressed", String(isActive));
+    const tEl = resBtn.querySelector(".sport-role-btn-title");
+    const sEl = resBtn.querySelector(".sport-role-btn-sub");
+    if (tEl) tEl.textContent = isActive ? "✓ เลือกตัวสำรอง" : "ลงตัวสำรอง";
+    if (sEl) {
+      sEl.textContent = resAvail.open
+        ? `ว่าง ${resAvail.remaining} ที่`
+        : resAvail.status === "closed"
+          ? "ปิดรับ"
+          : "เต็มแล้ว";
+    }
+  }
 }
 
 function updateSportCardQuotaUI({ autoDeselectUnavailable = true, notifyOnDeselect = false } = {}) {
@@ -823,7 +990,6 @@ function updateSportCardQuotaUI({ autoDeselectUnavailable = true, notifyOnDesele
     const card = el.sportsSelector.querySelector(`.sport-card[data-sport-id="${sport.id}"]`);
     if (!card || !status) continue;
 
-    const checkbox = card.querySelector('input[type="checkbox"]');
     const countSpan = card.querySelector(`[data-sport-id="${sport.id}"].sport-live-count`);
     const barFill = card.querySelector(`[data-quota-fill="${sport.id}"]`);
     const pillsWrap = card.querySelector(`[data-quota-pills="${sport.id}"]`);
@@ -945,20 +1111,30 @@ function updateSportCardQuotaUI({ autoDeselectUnavailable = true, notifyOnDesele
     if (stampText) stampText.textContent = avail.stampText || "เต็มแล้ว";
     if (stampSub) stampSub.textContent = avail.stampSub || "โควต้าเต็มครบแล้ว";
 
+    const chosenRole = state.selectedSportChoices[sport.name];
     if (!avail.selectable) {
-      if (checkbox.checked && autoDeselectUnavailable) {
-        checkbox.checked = false;
-        card.classList.remove("is-selected");
+      if (chosenRole && autoDeselectUnavailable) {
+        delete state.selectedSportChoices[sport.name];
         deselectedReasons.push(`${sport.shortName} (${avail.stampSub || avail.stampText})`);
       }
-      checkbox.disabled = true;
       card.setAttribute("aria-disabled", "true");
     } else {
-      checkbox.disabled = false;
       card.removeAttribute("aria-disabled");
-      card.classList.toggle("is-selected", checkbox.checked);
+      if (chosenRole && autoDeselectUnavailable) {
+        const chosenAvail = getRoleAvailability(status, selectedGender, chosenRole);
+        if (!chosenAvail.open) {
+          delete state.selectedSportChoices[sport.name];
+          const chosenLabel = chosenRole === "reserve" ? "ตัวสำรอง" : "ตัวจริง";
+          const altRole = chosenRole === "reserve" ? "main" : "reserve";
+          const altAvail = getRoleAvailability(status, selectedGender, altRole);
+          const altHint = altAvail.open
+            ? ` — สามารถกดเลือก "ลง${altRole === "reserve" ? "ตัวสำรอง" : "ตัวจริง"}" แทนได้`
+            : "";
+          deselectedReasons.push(`${sport.shortName} (${chosenLabel}เต็ม/ปิดรับ${altHint})`);
+        }
+      }
     }
-    syncSportCardStatusBar(card, sport.id);
+    syncSportCardSelectionUI(card, sport);
   }
 
   // Update helpful quota notice banner above sports grid
@@ -1027,15 +1203,24 @@ function renderHeroQuotaPills() {
 }
 
 function getSelectedSports() {
-  return [...el.sportsSelector.querySelectorAll('input[name="sports"]:checked:not(:disabled)')].map(
-    (input) => input.value,
-  );
+  return SPORTS.map((sp) => sp.name).filter((name) => Boolean(state.selectedSportChoices[name]));
+}
+
+function getSelectedSportChoices() {
+  const result = {};
+  for (const sp of SPORTS) {
+    const role = state.selectedSportChoices[sp.name];
+    if (role === "main" || role === "reserve") {
+      result[sp.name] = role;
+    }
+  }
+  return result;
 }
 
 function updateSelectedSportsSummary() {
   const selected = getSelectedSports();
   if (selected.length === 0) {
-    el.selectedSummary.textContent = "ยังไม่ได้เลือกชนิดกีฬา (เลือกอย่างน้อย 1 รายการ)";
+    el.selectedSummary.textContent = "ยังไม่ได้เลือกชนิดกีฬา (กดเลือก ตัวจริง หรือ ตัวสำรอง อย่างน้อย 1 รายการ)";
     if (el.submitSportsSummary) {
       el.submitSportsSummary.textContent = "กรุณาเลือกกีฬาด้านบนอย่างน้อย 1 ชนิดและกรอกข้อมูลให้ครบ";
     }
@@ -1043,17 +1228,16 @@ function updateSelectedSportsSummary() {
     if (el.chosenSportsBanner) {
       el.chosenSportsBanner.classList.remove("is-ready");
       el.chosenSportsBanner.textContent =
-        "👆 เลือกชนิดกีฬาด้านบนอย่างน้อย 1 รายการ แล้วกรอกข้อมูลของคุณด้านล่างได้เลยครับ";
+        "👆 กดเลือก ลงตัวจริง หรือ ลงตัวสำรอง ด้านบนอย่างน้อย 1 รายการ แล้วกรอกข้อมูลของคุณด้านล่างได้เลยครับ";
     }
     return;
   }
 
-  const selectedGender = getSelectedGender();
   const formattedNames = selected.map((name) => {
     const info = SPORT_BY_NAME.get(name);
     const short = info?.shortName || name;
-    const avail = info ? getCardAvailability(state.quotaStatus?.[info.id], selectedGender) : null;
-    return avail?.isReserveOnly ? `${short} (สำรอง)` : short;
+    const role = state.selectedSportChoices[name];
+    return `${short} (${role === "reserve" ? "ตัวสำรอง" : "ตัวจริง"})`;
   });
   el.selectedSummary.textContent = "";
   const strong = document.createElement("strong");
@@ -1079,13 +1263,12 @@ function updateSelectedSportsSummary() {
     wrap.className = "sport-badges";
     for (const spName of selected) {
       const info = SPORT_BY_NAME.get(spName);
-      const avail = info ? getCardAvailability(state.quotaStatus?.[info.id], selectedGender) : null;
+      const role = state.selectedSportChoices[spName];
+      const isReserve = role === "reserve";
       const pill = document.createElement("span");
-      pill.className = `sport-badge ${info ? info.badgeClass : "sport-badge-3"}${avail?.isReserveOnly ? " is-reserve-badge" : ""}`;
+      pill.className = `sport-badge ${info ? info.badgeClass : "sport-badge-3"}${isReserve ? " is-reserve-badge" : ""}`;
       pill.textContent = info
-        ? avail?.isReserveOnly
-          ? `${info.shortName} • สำรอง`
-          : info.shortName
+        ? `${info.shortName} • ${isReserve ? "ตัวสำรอง" : "ตัวจริง"}`
         : spName;
       wrap.appendChild(pill);
     }
@@ -1129,15 +1312,20 @@ function validateClientForm() {
     errors.phone = "กรุณากรอกเบอร์โทรศัพท์ที่ถูกต้อง (9–10 หลัก ขึ้นต้นด้วย 0)";
   }
 
-  // Client-side quota check against current gender
+  // Client-side quota check against current gender & selected role (main vs reserve)
+  const sportChoices = getSelectedSportChoices();
   if (!errors.sports && !errors.gender) {
     const quotaProblems = [];
     for (const spName of sports) {
       const sp = SPORT_BY_NAME.get(spName);
       const status = sp ? state.quotaStatus?.[sp.id] : null;
-      const avail = getCardAvailability(status, gender);
-      if (!avail.selectable) {
-        quotaProblems.push(`${sp.shortName}: ${avail.stampSub || avail.stampText}`);
+      const chosenRole = sportChoices[spName] || "main";
+      const roleAvail = getRoleAvailability(status, gender, chosenRole);
+      if (!roleAvail.open) {
+        const roleLabel = chosenRole === "reserve" ? "ตัวสำรอง" : "ตัวจริง";
+        quotaProblems.push(
+          `${sp.shortName} (${roleLabel}): ${roleAvail.status === "closed" ? "ไม่เปิดรับ" : "เต็มแล้ว"}`,
+        );
       }
     }
     if (quotaProblems.length > 0) {
@@ -1170,6 +1358,7 @@ function validateClientForm() {
     gender,
     phone: phoneDigits,
     sports,
+    sportChoices,
     website: el.website.value,
   };
 }
@@ -1257,8 +1446,9 @@ async function handleFormSubmit(e) {
 
 function resetForm() {
   el.form.reset();
+  state.selectedSportChoices = {};
   el.sportsSelector.querySelectorAll(".sport-card").forEach((card) => {
-    card.classList.remove("is-selected");
+    card.classList.remove("is-selected", "is-selected-main", "is-selected-reserve");
   });
   updateSportCardQuotaUI({ autoDeselectUnavailable: false });
   ["fullName", "department", "gender", "phone", "sports"].forEach((key) =>
@@ -1488,10 +1678,7 @@ function renderCharts() {
   const sportLabels = SPORTS.map((sp) => sp.shortName);
   const sportData = SPORTS.map((sp) => s.sportCounts[sp.name] || 0);
   const mainData = SPORTS.map((sp, i) => state.quotaStatus?.[sp.id]?.mainUsedTotal ?? sportData[i]);
-  const reserveData = SPORTS.map((sp) => {
-    const st = state.quotaStatus?.[sp.id];
-    return st ? (st.reserveUsedTotal || 0) + (st.overflowUsedTotal || 0) : 0;
-  });
+  const reserveData = SPORTS.map((sp) => state.quotaStatus?.[sp.id]?.reserveUsedTotal ?? 0);
   const sportColors = SPORTS.map((sp) => sp.accent);
 
   const genderLabels = GENDERS;

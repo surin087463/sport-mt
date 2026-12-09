@@ -231,6 +231,9 @@ async function handleCreateRecord(request, body, adminPassword) {
   const config = getGoogleConfig();
   const timestamp = formatBangkokTimestamp();
   const d = validation.data;
+  const resolvedChoices = Object.fromEntries(
+    d.sports.map((sp) => [sp, d.sportChoices?.[sp] || "main"]),
+  );
 
   if (!config.configured) {
     const rowNumber = demoNextRow++;
@@ -245,6 +248,7 @@ async function handleCreateRecord(request, body, adminPassword) {
       phoneDigits: d.phone,
       maskedPhone: d.maskedPhone,
       sports: d.sports,
+      sportChoices: resolvedChoices,
       sportCount: d.sportCount,
     };
     demoPortalRecords.unshift(rec);
@@ -267,6 +271,7 @@ async function handleCreateRecord(request, body, adminPassword) {
     gender: d.gender,
     phone: d.phone,
     sports: d.sports,
+    sportChoices: resolvedChoices,
   });
   invalidateRegistrationsCache();
 
@@ -374,6 +379,9 @@ async function handleUpdateRecord(request, adminPassword) {
   }
 
   const d = validation.data;
+  const resolvedChoices = Object.fromEntries(
+    d.sports.map((sp) => [sp, d.sportChoices?.[sp] || "main"]),
+  );
 
   if (!config.configured) {
     const idx = demoPortalRecords.findIndex((r) => r.rowNumber === rowNumber);
@@ -390,6 +398,7 @@ async function handleUpdateRecord(request, adminPassword) {
       phoneDigits: d.phone,
       maskedPhone: d.maskedPhone,
       sports: d.sports,
+      sportChoices: resolvedChoices,
       sportCount: d.sportCount,
     };
     invalidateRegistrationsCache();
@@ -410,6 +419,7 @@ async function handleUpdateRecord(request, adminPassword) {
       gender: d.gender,
       phone: d.phone,
       sports: d.sports,
+      sportChoices: resolvedChoices,
     },
   });
   invalidateRegistrationsCache();

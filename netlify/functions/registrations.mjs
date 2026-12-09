@@ -217,7 +217,7 @@ async function handlePost(request, config) {
   const validData = validation.data;
 
   // Public-safe record (NEVER contains raw phone)
-  const publicRecord = {
+  const basePublicRecord = {
     id: `reg-${Date.now()}`,
     timestamp,
     fullName: validData.fullName,
@@ -225,6 +225,7 @@ async function handlePost(request, config) {
     gender: validData.gender,
     maskedPhone: validData.maskedPhone,
     sports: validData.sports,
+    sportChoices: validData.sportChoices || {},
     sportCount: validData.sportCount,
   };
 
@@ -235,6 +236,7 @@ async function handlePost(request, config) {
       validData.gender,
       demoStore,
       quotas,
+      validData.sportChoices,
     );
     if (!quotaCheck.allowed) {
       const combinedMsg = quotaCheck.issues.map((i) => i.message).join(" • ");
@@ -254,6 +256,11 @@ async function handlePost(request, config) {
         { "Cache-Control": "no-store" },
       );
     }
+
+    const publicRecord = {
+      ...basePublicRecord,
+      sportChoices: quotaCheck.resolvedChoices,
+    };
 
     demoStore.unshift(publicRecord);
     if (demoStore.length > 200) demoStore.pop();
@@ -287,6 +294,7 @@ async function handlePost(request, config) {
     validData.gender,
     liveRegistrations,
     liveQuotas,
+    validData.sportChoices,
   );
   if (!quotaCheck.allowed) {
     invalidateRegistrationsCache();
@@ -308,6 +316,11 @@ async function handlePost(request, config) {
     );
   }
 
+  const publicRecord = {
+    ...basePublicRecord,
+    sportChoices: quotaCheck.resolvedChoices,
+  };
+
   await appendRegistrationToSheet(config, {
     timestamp,
     fullName: validData.fullName,
@@ -315,6 +328,7 @@ async function handlePost(request, config) {
     gender: validData.gender,
     phone: validData.phone, // Full phone written ONLY to private Google Sheet
     sports: validData.sports,
+    sportChoices: quotaCheck.resolvedChoices,
   });
 
   // Invalidate server cache so next read reflects the new row immediately

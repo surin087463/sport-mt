@@ -1,7 +1,14 @@
 import { GENDERS, SPORT_ALIASES, SPORT_NAMES } from "./constants.mjs";
 
+export const SPORT_ROLES = ["main", "reserve"];
+export const SPORT_ROLE_LABELS = Object.freeze({
+  main: "ตัวจริง",
+  reserve: "ตัวสำรอง",
+});
+
 const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F]/g;
 const FORMULA_PREFIX_RE = /^[=+\-@]/;
+const ROLE_TAG_RE = /\s*\[(ตัวจริง|ตัวสำรอง|สำรอง)\]\s*$/;
 
 export function cleanText(value, maxLen = 120) {
   if (typeof value !== "string") return "";
@@ -44,6 +51,43 @@ export function maskPhone(raw) {
   return "ไม่ระบุ";
 }
 
+export function normalizeSportRole(raw) {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const text = cleanText(String(raw), 40).toLowerCase();
+  if (text === "main" || text === "ตัวจริง") return "main";
+  if (text === "reserve" || text === "ตัวสำรอง" || text === "สำรอง") return "reserve";
+  return null;
+}
+
+export function formatSportCellEntry(sportName, role) {
+  const normalizedRole = normalizeSportRole(role);
+  if (!normalizedRole) return sportName;
+  return `${sportName} [${SPORT_ROLE_LABELS[normalizedRole]}]`;
+}
+
+export function parseSportEntry(raw) {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const sport = normalizeSportName(raw.sport ?? raw.name ?? raw.sportName);
+    if (!sport) return null;
+    const role = normalizeSportRole(raw.role ?? raw.choice);
+    return { sport, role };
+  }
+  const cleaned = cleanText(String(raw ?? ""), 200);
+  if (!cleaned) return null;
+
+  let role = null;
+  let baseName = cleaned;
+  const match = cleaned.match(ROLE_TAG_RE);
+  if (match) {
+    role = normalizeSportRole(match[1]);
+    baseName = cleaned.slice(0, match.index).trim();
+  }
+
+  const sport = normalizeSportName(baseName);
+  if (!sport) return null;
+  return { sport, role };
+}
+
 export function normalizeSportName(raw) {
   const cleaned = cleanText(raw, 160);
   if (!cleaned) return null;
@@ -58,8 +102,8 @@ export function normalizeGender(raw) {
   return cleaned || "ไม่ระบุ";
 }
 
-export function parseSportsCell(cellValue) {
-  if (!cellValue) return [];
+export function parseSportsWithChoicesCell(cellValue) {
+  if (!cellValue) return { sports: [], sportChoices: {} };
   const rawList = Array.isArray(cellValue)
     ? cellValue
     : String(cellValue)
@@ -67,14 +111,22 @@ export function parseSportsCell(cellValue) {
         .map((s) => s.trim())
         .filter(Boolean);
 
-  const unique = [];
+  const sports = [];
+  const sportChoices = {};
   for (const item of rawList) {
-    const normalized = normalizeSportName(item);
-    if (normalized && !unique.includes(normalized)) {
-      unique.push(normalized);
+    const parsed = parseSportEntry(item);
+    if (parsed && !sports.includes(parsed.sport)) {
+      sports.push(parsed.sport);
+      if (parsed.role) {
+        sportChoices[parsed.sport] = parsed.role;
+      }
     }
   }
-  return unique;
+  return { sports, sportChoices };
+}
+
+export function parseSportsCell(cellValue) {
+  return parseSportsWithChoicesCell(cellValue).sports;
 }
 
 export function validateRegistrationPayload(payload) {
@@ -110,15 +162,36 @@ export function validateRegistrationPayload(payload) {
   }
 
   const rawSports = Array.isArray(payload.sports) ? payload.sports : [];
+  const rawChoices =
+    payload.sportChoices && typeof payload.sportChoices === "object" ? payload.sportChoices : {};
+
   const sports = [];
+  const sportChoices = {};
+  let invalidRoleFound = false;
+
   for (const item of rawSports) {
-    const canonical = normalizeSportName(item);
-    if (canonical && !sports.includes(canonical)) {
-      sports.push(canonical);
+    const parsed = parseSportEntry(item);
+    if (!parsed) continue;
+    if (!sports.includes(parsed.sport)) {
+      sports.push(parsed.sport);
+    }
+
+    const explicitRaw =
+      parsed.sport in rawChoices ? rawChoices[parsed.sport] : parsed.role;
+    if (explicitRaw !== undefined && explicitRaw !== null && explicitRaw !== "") {
+      const normalizedRole = normalizeSportRole(explicitRaw);
+      if (!normalizedRole) {
+        invalidRoleFound = true;
+      } else {
+        sportChoices[parsed.sport] = normalizedRole;
+      }
     }
   }
+
   if (sports.length === 0) {
     errors.sports = "กรุณาเลือกชนิดกีฬาที่ต้องการสมัครอย่างน้อย 1 รายการ";
+  } else if (invalidRoleFound) {
+    errors.sports = "กรุณาเลือกตำแหน่งการสมัครให้ถูกต้อง (ตัวจริง หรือ ตัวสำรอง)";
   }
 
   if (Object.keys(errors).length > 0) {
@@ -134,6 +207,7 @@ export function validateRegistrationPayload(payload) {
       phone: phoneDigits,
       maskedPhone: maskPhone(phoneDigits),
       sports,
+      sportChoices,
       sportCount: sports.length,
     },
   };

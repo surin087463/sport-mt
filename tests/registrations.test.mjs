@@ -33,7 +33,9 @@ import {
 } from "../netlify/functions/_lib/sheets.mjs";
 import {
   buildDashboardSummary,
+  formatSportCellEntry,
   maskPhone,
+  parseSportsWithChoicesCell,
   sanitizeForSheet,
   validateRegistrationPayload,
 } from "../netlify/functions/_lib/validation.mjs";
@@ -296,6 +298,84 @@ test("computeSportQuotaStatus, FIFO role annotation, and checkRegistrationQuota 
   assert.equal(fullEatingCheck.quotaStatus["eating-relay"].isFullOverall, true);
 });
 
+test("Explicit user choice allows choosing reserve independently from main and validates each tier strictly", () => {
+  // Parse & format [ตัวจริง] and [ตัวสำรอง] tags in Google Sheet cells
+  const cell = `${formatSportCellEntry(SPORT_NAMES[0], "reserve")}, ${formatSportCellEntry(SPORT_NAMES[1], "main")}, ${SPORT_NAMES[2]}`;
+  const parsed = parseSportsWithChoicesCell(cell);
+  assert.deepEqual(parsed.sports, [SPORT_NAMES[0], SPORT_NAMES[1], SPORT_NAMES[2]]);
+  assert.equal(parsed.sportChoices[SPORT_NAMES[0]], "reserve");
+  assert.equal(parsed.sportChoices[SPORT_NAMES[1]], "main");
+  assert.equal(parsed.sportChoices[SPORT_NAMES[2]], undefined);
+
+  // 3 people explicitly pick ตัวสำรอง for eating-relay (main 0/5, reserve 3/3 FULL!)
+  const reserveOnlyRegs = Array.from({ length: 3 }, (_, i) => ({
+    id: `r-${3 - i}`,
+    gender: "หญิง",
+    sports: [SPORT_NAMES[1]],
+    sportChoices: { [SPORT_NAMES[1]]: "reserve" },
+  }));
+
+  const st = computeSportQuotaStatus(reserveOnlyRegs, DEFAULT_SPORT_QUOTAS);
+  assert.equal(st["eating-relay"].mainUsedTotal, 0);
+  assert.equal(st["eating-relay"].mainRemainingTotal, 5);
+  assert.equal(st["eating-relay"].reserveUsedTotal, 3);
+  assert.equal(st["eating-relay"].reserveRemainingTotal, 0);
+  assert.equal(st["eating-relay"].mainStatusOverall, "open");
+  assert.equal(st["eating-relay"].reserveStatusOverall, "full");
+  assert.equal(st["eating-relay"].isFullOverall, false);
+
+  // Requesting reserve when reserve is full -> rejected with hint that main is open!
+  const blockedReserve = checkRegistrationQuota(
+    [SPORT_NAMES[1]],
+    "ชาย",
+    reserveOnlyRegs,
+    DEFAULT_SPORT_QUOTAS,
+    { [SPORT_NAMES[1]]: "reserve" },
+  );
+  assert.equal(blockedReserve.allowed, false);
+  assert.match(blockedReserve.issues[0].message, /ตัวสำรอง/);
+  assert.match(blockedReserve.issues[0].message, /ตัวจริง/);
+
+  // Requesting main while reserve is full -> ALLOWED!
+  const allowedMain = checkRegistrationQuota(
+    [SPORT_NAMES[1]],
+    "ชาย",
+    reserveOnlyRegs,
+    DEFAULT_SPORT_QUOTAS,
+    { [SPORT_NAMES[1]]: "main" },
+  );
+  assert.equal(allowedMain.allowed, true);
+  assert.equal(allowedMain.resolvedChoices[SPORT_NAMES[1]], "main");
+
+  // Conversely: 5 people fill main on tug-of-war male (5/5), reserve still 0/3
+  const mainFullRegs = Array.from({ length: 5 }, (_, i) => ({
+    id: `tm-${5 - i}`,
+    gender: "ชาย",
+    sports: [SPORT_NAMES[0]],
+    sportChoices: { [SPORT_NAMES[0]]: "main" },
+  }));
+  const blockedMain = checkRegistrationQuota(
+    [SPORT_NAMES[0]],
+    "ชาย",
+    mainFullRegs,
+    DEFAULT_SPORT_QUOTAS,
+    { [SPORT_NAMES[0]]: "main" },
+  );
+  assert.equal(blockedMain.allowed, false);
+  assert.match(blockedMain.issues[0].message, /ตัวจริง/);
+  assert.match(blockedMain.issues[0].message, /ตัวสำรอง/);
+
+  const allowedReserve = checkRegistrationQuota(
+    [SPORT_NAMES[0]],
+    "ชาย",
+    mainFullRegs,
+    DEFAULT_SPORT_QUOTAS,
+    { [SPORT_NAMES[0]]: "reserve" },
+  );
+  assert.equal(allowedReserve.allowed, true);
+  assert.equal(allowedReserve.resolvedChoices[SPORT_NAMES[0]], "reserve");
+});
+
 test("mapSheetRowsToPublicRecords masks phone, never exposes raw phone, and normalizes legacy sport 2", () => {
   const rows = [
     ["เวลาที่สมัคร", "ชื่อ - สกุล", "แผนก", "เพศ", "เบอร์โทร", "กีฬาที่สมัคร"],
@@ -380,8 +460,9 @@ test("Encoded portal URLs hide admin, survey hides portal link, and third gender
       "styles.css must hide check badge ONLY on full cards",
     );
     assert.ok(
-      stylesCss.includes(".sport-card.is-selected .sport-select-status {"),
-      "styles.css must highlight selected card status bar",
+      stylesCss.includes(".sport-role-btn.sport-role-main.is-active {") &&
+        stylesCss.includes(".sport-role-btn.sport-role-reserve.is-active {"),
+      "styles.css must style active main and reserve role buttons",
     );
 
     for (const forbidden of ["/admin", "admin.html", PORTAL_PAGE_SLUG, PORTAL_API_SLUG]) {
@@ -482,7 +563,7 @@ test("End-to-end HTTP server serves assets, masks phones, and rejects non-binary
     });
     assert.equal(rejectedGenderPost.status, 400);
 
-    // Valid POST for ชาย returns 201 and masks phone completely
+    // Valid POST for ชาย explicitly choosing reserve on sport 0 & main on sport 2 -> returns 201 and masks phone
     const rawPhone = "0891234567";
     const goodPost = await fetch(`${base}/api/registrations`, {
       method: "POST",
@@ -493,6 +574,10 @@ test("End-to-end HTTP server serves assets, masks phones, and rejects non-binary
         gender: "ชาย",
         phone: rawPhone,
         sports: [SPORT_NAMES[0], SPORT_NAMES[2]],
+        sportChoices: {
+          [SPORT_NAMES[0]]: "reserve",
+          [SPORT_NAMES[2]]: "main",
+        },
       }),
     });
     assert.equal(goodPost.status, 201);
@@ -503,7 +588,9 @@ test("End-to-end HTTP server serves assets, masks phones, and rejects non-binary
     assert.equal(postJson.ok, true);
     assert.equal(postJson.registration.maskedPhone, "08x-xxx-4567");
     assert.equal("phone" in postJson.registration, false);
-    assert.equal(postJson.registration.sportRoles[SPORT_NAMES[0]].role, "main");
+    assert.equal(postJson.registration.sportRoles[SPORT_NAMES[0]].role, "reserve");
+    assert.equal(postJson.registration.sportRoles[SPORT_NAMES[0]].slotNumber, 1);
+    assert.equal(postJson.registration.sportRoles[SPORT_NAMES[2]].role, "main");
 
     const get2 = await fetch(`${base}/api/registrations?fresh=1`);
     const get2Text = await get2.text();
@@ -687,7 +774,7 @@ test("Encoded portal API protects phones, supports CRUD, and dynamically updates
     assert.equal(pubAfterSingle.quotas["eating-relay"].totalLimit, 12);
     assert.equal(pubAfterSingle.quotas["eating-relay"].totalReserve, 6);
 
-    // Staff CRUD: CREATE -> UPDATE -> DELETE
+    // Staff CRUD: CREATE (with explicit reserve choice) -> UPDATE (switch to main) -> DELETE
     const createResp = await fetch(`${base}${PORTAL_API_PATH}`, {
       method: "POST",
       headers: {
@@ -701,10 +788,16 @@ test("Encoded portal API protects phones, supports CRUD, and dynamically updates
         gender: "หญิง",
         phone: "085-111-2222",
         sports: [SPORT_NAMES[0], SPORT_NAMES[3]],
+        sportChoices: {
+          [SPORT_NAMES[0]]: "reserve",
+          [SPORT_NAMES[3]]: "main",
+        },
       }),
     });
     assert.equal(createResp.status, 201);
     const created = await createResp.json();
+    assert.equal(created.registration.sportRoles[SPORT_NAMES[0]].role, "reserve");
+    assert.equal(created.registration.sportRoles[SPORT_NAMES[3]].role, "main");
     const newRowNum = created.registration.rowNumber;
     const newTs = created.registration.timestamp;
 
@@ -723,6 +816,9 @@ test("Encoded portal API protects phones, supports CRUD, and dynamically updates
         gender: "ชาย",
         phone: "085-999-8888",
         sports: [SPORT_NAMES[1]],
+        sportChoices: {
+          [SPORT_NAMES[1]]: "reserve",
+        },
       }),
     });
     assert.equal(updateResp.status, 200);
@@ -732,6 +828,7 @@ test("Encoded portal API protects phones, supports CRUD, and dynamically updates
     assert.equal(foundUpdated.gender, "ชาย");
     assert.equal(foundUpdated.phone, "085-999-8888");
     assert.equal(foundUpdated.sports.length, 1);
+    assert.equal(foundUpdated.sportRoles[SPORT_NAMES[1]].role, "reserve");
 
     const deleteResp = await fetch(`${base}${PORTAL_API_PATH}`, {
       method: "DELETE",

@@ -9,10 +9,11 @@ import {
 } from "./quotas.mjs";
 import {
   cleanText,
+  formatSportCellEntry,
   maskPhone,
   normalizeGender,
   normalizePhoneDigits,
-  parseSportsCell,
+  parseSportsWithChoicesCell,
   sanitizeForSheet,
 } from "./validation.mjs";
 
@@ -225,7 +226,7 @@ export function mapSheetRowsToPublicRecords(rows) {
     const department = cleanText(String(row[2] ?? ""), 120);
     const gender = normalizeGender(String(row[3] ?? ""));
     const maskedPhone = maskPhone(String(row[4] ?? ""));
-    const sports = parseSportsCell(row[5]);
+    const { sports, sportChoices } = parseSportsWithChoicesCell(row[5]);
 
     if (!fullName && sports.length === 0) continue;
 
@@ -237,6 +238,7 @@ export function mapSheetRowsToPublicRecords(rows) {
       gender,
       maskedPhone,
       sports,
+      sportChoices,
       sportCount: sports.length,
     });
   }
@@ -284,7 +286,7 @@ export function mapSheetRowsToAdminRecords(rows) {
     const phoneDigits = normalizePhoneDigits(rawPhone);
     const phone = formatPhoneDisplay(rawPhone);
     const maskedPhone = maskPhone(rawPhone);
-    const sports = parseSportsCell(row[5]);
+    const { sports, sportChoices } = parseSportsWithChoicesCell(row[5]);
 
     if (!fullName && sports.length === 0) continue;
 
@@ -299,6 +301,7 @@ export function mapSheetRowsToAdminRecords(rows) {
       phoneDigits,
       maskedPhone,
       sports,
+      sportChoices,
       sportCount: sports.length,
     });
   }
@@ -354,13 +357,17 @@ export async function appendRegistrationToSheet(config, record) {
     `${SHEETS_API_BASE}/${encodeURIComponent(config.sheetId)}/values/${range}:append` +
     `?valueInputOption=RAW&insertDataOption=INSERT_ROWS`;
 
+  const formattedSports = record.sports
+    .map((sp) => formatSportCellEntry(sp, record.sportChoices?.[sp]))
+    .join(", ");
+
   const rowValues = [
     sanitizeForSheet(record.timestamp),
     sanitizeForSheet(record.fullName),
     sanitizeForSheet(record.department),
     sanitizeForSheet(record.gender),
     sanitizeForSheet(record.phone), // Full phone safely stored only inside private Google Sheet
-    sanitizeForSheet(record.sports.join(", ")),
+    sanitizeForSheet(formattedSports),
     String(record.sports.length),
   ];
 
@@ -442,13 +449,17 @@ export async function updateRegistrationInSheet(config, {
   const range = encodeURIComponent(`${quoteTabName(tabName)}!A${rowNumber}:G${rowNumber}`);
   const url = `${SHEETS_API_BASE}/${encodeURIComponent(config.sheetId)}/values/${range}?valueInputOption=RAW`;
 
+  const formattedSports = record.sports
+    .map((sp) => formatSportCellEntry(sp, record.sportChoices?.[sp]))
+    .join(", ");
+
   const rowValues = [
     sanitizeForSheet(actualTs || record.timestamp),
     sanitizeForSheet(record.fullName),
     sanitizeForSheet(record.department),
     sanitizeForSheet(record.gender),
     sanitizeForSheet(record.phone),
-    sanitizeForSheet(record.sports.join(", ")),
+    sanitizeForSheet(formattedSports),
     String(record.sports.length),
   ];
 
