@@ -12,6 +12,7 @@ import {
   PORTAL_API_SLUG,
   PORTAL_PAGE_PATH,
   PORTAL_PAGE_SLUG,
+  SPORTS,
   SPORT_NAMES,
 } from "../netlify/functions/_lib/constants.mjs";
 import {
@@ -41,6 +42,13 @@ import {
   validateRegistrationPayload,
 } from "../netlify/functions/_lib/validation.mjs";
 import { createDevServer } from "../scripts/dev-server.mjs";
+import {
+  buildGroupedCsvContent,
+  buildGroupedSportExportData,
+  buildGroupedXlsxSheets,
+  formatExportFileBase,
+  sanitizeExcelSheetName,
+} from "../public/portal-a1376fe06d02-export.js";
 
 test("maskPhone masks Thai 10-digit and 9-digit phone numbers properly", () => {
   assert.equal(maskPhone("0812345678"), "08x-xxx-5678");
@@ -477,6 +485,11 @@ test("Encoded portal URLs hide admin, survey hides portal link, and third gender
     const stylesCss = await (await fetch(`${base}/styles.css`)).text();
     const portalHtml = await (await fetch(`${base}${PORTAL_PAGE_PATH}`)).text();
     const portalJs = await (await fetch(`${base}/${PORTAL_API_SLUG}.js`)).text();
+    const portalExportResp = await fetch(`${base}/${PORTAL_API_SLUG}-export.js`);
+    assert.equal(portalExportResp.status, 200);
+    assert.match(portalExportResp.headers.get("x-robots-tag") || "", /noindex/);
+    assert.match(portalExportResp.headers.get("cache-control") || "", /no-store/);
+    const portalExportJs = await portalExportResp.text();
 
     assert.ok(
       stylesCss.includes(".sport-card.is-selected .sport-check-badge {"),
@@ -551,19 +564,21 @@ test("Encoded portal URLs hide admin, survey hides portal link, and third gender
       "Staff portal must separate quota settings view, group rosters by sport, and provide bulk delete controls",
     );
     assert.ok(
-      portalJs.includes("กีฬาที่ลงตัวจริง") &&
-        portalJs.includes("กีฬาที่ลงตัวสำรอง") &&
-        portalJs.includes("pr-sport-item") &&
+      portalJs.includes("buildGroupedCsvContent") &&
+        portalJs.includes("buildGroupedXlsxSheets") &&
+        portalJs.includes("pr-sport-section") &&
+        portalJs.includes("pr-sport-head") &&
         portalJs.includes("row-select-cb"),
-      "Staff portal JS must split PDF sports into main/reserve columns and render row selection checkboxes",
+      "Staff portal JS must export separated per-sport tables for CSV/XLSX/PDF and render row selection checkboxes",
     );
     assert.ok(
       stylesCss.includes(".floating-next-bar {") &&
         stylesCss.includes(".sport-roster-card {") &&
         stylesCss.includes(".admin-view-tabs {") &&
         stylesCss.includes(".admin-bulk-bar {") &&
-        stylesCss.includes(".pr-sport-item {"),
-      "styles.css must style floating Next bar, grouped sport rosters, admin view tabs, bulk delete bar, and print sport items",
+        stylesCss.includes(".pr-sport-section {") &&
+        stylesCss.includes(".pr-sport-head {"),
+      "styles.css must style floating Next bar, grouped sport rosters, admin view tabs, bulk delete bar, and per-sport print sections",
     );
 
     for (const forbidden of ["/admin", "admin.html", PORTAL_PAGE_SLUG, PORTAL_API_SLUG]) {
@@ -576,6 +591,7 @@ test("Encoded portal URLs hide admin, survey hides portal link, and third gender
       ["app.js", appJs],
       ["portal.html", portalHtml],
       ["portal.js", portalJs],
+      ["portal-export.js", portalExportJs],
     ]) {
       assert.equal(content.includes("เพศทางเลือก"), false, `${name} must not contain เพศทางเลือก`);
       assert.equal(
@@ -1057,4 +1073,196 @@ test("buildDescendingDeleteRanges sorts descending, deduplicates, merges contigu
   assert.throws(() => buildDescendingDeleteRanges([1, 2]), /หมายเลขแถวไม่ถูกต้อง/);
   assert.throws(() => buildDescendingDeleteRanges([2, -3]), /หมายเลขแถวไม่ถูกต้อง/);
   assert.throws(() => buildDescendingDeleteRanges([2.5]), /หมายเลขแถวไม่ถูกต้อง/);
+});
+
+test("Admin export groups athletes into separate per-sport tables for CSV, XLSX, and PDF without merging", () => {
+  // Newest-first registrations (as returned by portal API)
+  const rawRegistrations = [
+    {
+      id: "r-3",
+      rowNumber: 4,
+      timestamp: "2026-12-18 10:15:00",
+      fullName: "=CMD|' /C calc'!A0",
+      department: 'แผนก "ไอที", ฝ่ายระบบ',
+      gender: "ชาย",
+      phone: "089-333-4444",
+      phoneDigits: "0893334444",
+      sports: [SPORT_NAMES[0], SPORT_NAMES[1]],
+      sportChoices: {
+        [SPORT_NAMES[0]]: "reserve",
+        [SPORT_NAMES[1]]: "main",
+      },
+    },
+    {
+      id: "r-2",
+      rowNumber: 3,
+      timestamp: "2026-12-18 09:30:00",
+      fullName: "นายสมชาย ใจสู้",
+      department: "แผนกเวชระเบียน",
+      gender: "ชาย",
+      phone: "082-222-3333",
+      phoneDigits: "0822223333",
+      sports: [SPORT_NAMES[0], SPORT_NAMES[2]],
+      sportChoices: {
+        [SPORT_NAMES[0]]: "main",
+        [SPORT_NAMES[2]]: "reserve",
+      },
+    },
+    {
+      id: "r-1",
+      rowNumber: 2,
+      timestamp: "2026-12-18 09:00:00",
+      fullName: "น.ส.กมลวรรณ เพลิงจันทรา",
+      department: "-",
+      gender: "หญิง",
+      phone: "081-111-2222",
+      phoneDigits: "0811112222",
+      sports: [SPORT_NAMES[0], SPORT_NAMES[1]],
+      sportChoices: {
+        [SPORT_NAMES[0]]: "main",
+        [SPORT_NAMES[1]]: "main",
+      },
+    },
+  ];
+
+  const quotaStatus = computeSportQuotaStatus(rawRegistrations, DEFAULT_SPORT_QUOTAS);
+  const annotated = annotateRegistrationsWithRoles(rawRegistrations, DEFAULT_SPORT_QUOTAS);
+
+  // 1) Full export (no filters): 4 separated sport sections (including sport 4 with 0 athletes)
+  const fullGrouped = buildGroupedSportExportData({
+    registrations: annotated,
+    sports: SPORTS,
+    quotaStatus,
+    genders: GENDERS,
+  });
+
+  assert.equal(fullGrouped.sections.length, 4);
+  assert.equal(fullGrouped.uniqueAthleteCount, 3);
+  assert.equal(fullGrouped.totalEntries, 6);
+  assert.equal(fullGrouped.totalMain, 4);
+  assert.equal(fullGrouped.totalReserve, 2);
+
+  // Sport 1 (ชักเย่อ): chronological oldest-first -> กมลวรรณ (main #1), สมชาย (main #1), =CMD (reserve #1)
+  const tugSec = fullGrouped.sections[0];
+  assert.equal(tugSec.sport.id, "tug-of-war");
+  assert.equal(tugSec.entries.length, 3);
+  assert.equal(tugSec.entries[0].index, 1);
+  assert.equal(tugSec.entries[0].registration.fullName, "น.ส.กมลวรรณ เพลิงจันทรา");
+  assert.equal(tugSec.entries[0].roleLabel, "ตัวจริง #1");
+  assert.equal(tugSec.entries[0].pdfRoleLabel, "ตัวจริง • ลำดับที่ 1");
+  assert.equal(tugSec.entries[2].index, 3);
+  assert.equal(tugSec.entries[2].roleLabel, "ตัวสำรอง #1");
+  assert.equal(tugSec.entries[2].pdfRoleLabel, "ตัวสำรอง • คิวที่ 1");
+
+  // Sport 4 (มะเขือตีกอล์ฟ): empty sport still present when unfiltered
+  const golfSec = fullGrouped.sections[3];
+  assert.equal(golfSec.sport.id, "eggplant-golf");
+  assert.equal(golfSec.entries.length, 0);
+  assert.match(golfSec.emptyMessage, /ยังไม่มีผู้ลงทะเบียน/);
+
+  // 2) CSV export: UTF-8 BOM, separate section + header per sport, formula injection neutralized, clean em-dash
+  const csv = buildGroupedCsvContent(fullGrouped, { exportedAt: "18 ธ.ค. 2569 10:30" });
+  assert.equal(csv.startsWith("\uFEFF"), true, "CSV must start with UTF-8 BOM for Thai Excel");
+  assert.equal(csv.includes("\r\n"), true, "CSV must use CRLF line endings");
+  assert.equal(
+    csv.split("ลำดับ,ชื่อ - สกุล,แผนก,เพศ,เบอร์โทร,ตำแหน่ง,เวลาที่สมัคร").length - 1,
+    4,
+    "CSV must render 4 separate sport tables with individual headers",
+  );
+  assert.equal(csv.includes("กีฬาที่ 1: กระชากสายฟ้า พันธนาการมนต์ตรา (ชักเย่อ)"), true);
+  assert.equal(csv.includes("กีฬาที่ 4: มนต์ตราเอวเด้ง (มะเขือตีกอล์ฟ)"), true);
+  assert.equal(csv.includes("'=CMD|' /C calc'!A0"), true, "CSV must neutralize leading = formula");
+  assert.equal(csv.includes('"""ไอที""", ฝ่ายระบบ') || csv.includes('"แผนก ""ไอที"", ฝ่ายระบบ"'), true);
+  assert.equal(csv.includes("'-"), false, "Empty placeholder '-' must not render as formula-escaped \"'-\"");
+
+  // 3) XLSX export: one dedicated sheet per sport + summary sheet, NO combined 'รายชื่อนักกีฬา' sheet
+  const xlsxSheets = buildGroupedXlsxSheets(fullGrouped, { exportedAt: "18 ธ.ค. 2569 10:30" });
+  assert.deepEqual(
+    xlsxSheets.map((s) => s.name),
+    ["1. ชักเย่อ", "2. กินวิบาก", "3. วิ่งสามขา", "4. มะเขือตีกอล์ฟ", "สรุปยอดกีฬา"],
+  );
+  assert.equal(
+    xlsxSheets.some((s) => s.name === "รายชื่อนักกีฬา"),
+    false,
+    "XLSX must NOT include a combined all-sports athlete sheet",
+  );
+  // Check ชักเย่อ sheet rows: banner, summary, blank, header, 3 athlete rows = 7 rows
+  assert.equal(xlsxSheets[0].aoa.length, 7);
+  assert.deepEqual(xlsxSheets[0].aoa[3], [
+    "ลำดับ",
+    "ชื่อ - สกุล",
+    "แผนก",
+    "เพศ",
+    "เบอร์โทร",
+    "ตำแหน่ง",
+    "เวลาที่สมัคร",
+  ]);
+  assert.equal(xlsxSheets[0].aoa[4][1], "น.ส.กมลวรรณ เพลิงจันทรา");
+  assert.equal(xlsxSheets[0].aoa[4][2], "—"); // sanitized placeholder instead of '-'
+  assert.equal(xlsxSheets[0].aoa[6][1], "'=CMD|' /C calc'!A0"); // formula neutralized
+  assert.equal(xlsxSheets[0].aoa[6][5], "ตัวสำรอง #1");
+  // Empty sport sheet shows clean empty message row
+  assert.equal(xlsxSheets[3].aoa.length, 5);
+  assert.match(xlsxSheets[3].aoa[4][1], /ยังไม่มีผู้ลงทะเบียน/);
+
+  // 4) Role filter accuracy: filterRole="reserve" must NOT leak sports where athlete is main
+  const reserveOnly = buildGroupedSportExportData({
+    registrations: annotated,
+    sports: SPORTS,
+    quotaStatus,
+    filterRole: "reserve",
+    genders: GENDERS,
+  });
+  // Only ชักเย่อ (=CMD is reserve) and วิ่งสามขา (สมชาย is reserve) should appear; กินวิบาก & มะเขือตีกอล์ฟ omitted
+  assert.deepEqual(
+    reserveOnly.sections.map((s) => s.sport.id),
+    ["tug-of-war", "three-legged"],
+  );
+  assert.equal(reserveOnly.totalEntries, 2);
+  assert.equal(reserveOnly.totalMain, 0);
+  assert.equal(reserveOnly.totalReserve, 2);
+  assert.equal(reserveOnly.sections[0].entries.length, 1);
+  assert.equal(reserveOnly.sections[0].entries[0].registration.id, "r-3");
+  assert.equal(reserveOnly.sections[1].entries.length, 1);
+  assert.equal(reserveOnly.sections[1].entries[0].registration.id, "r-2");
+
+  const reserveXlsx = buildGroupedXlsxSheets(reserveOnly);
+  assert.deepEqual(
+    reserveXlsx.map((s) => s.name),
+    ["1. ชักเย่อ", "3. วิ่งสามขา", "สรุปยอดกีฬา"],
+  );
+
+  // 5) Single-sport filter exports only that sport
+  const singleSport = buildGroupedSportExportData({
+    registrations: annotated,
+    sports: SPORTS,
+    quotaStatus,
+    filterSport: SPORT_NAMES[1],
+    genders: GENDERS,
+  });
+  assert.deepEqual(
+    singleSport.sections.map((s) => s.sport.id),
+    ["eating-relay"],
+  );
+  assert.equal(singleSport.totalEntries, 2);
+
+  // 6) Sheet name sanitizer enforces Excel 31-char limit, strips illegal chars, and deduplicates
+  const used = new Set();
+  const s1 = sanitizeExcelSheetName("1. ชื่อกีฬา:ยาวมาก/เกิน*[31]?ตัวอักษรแน่นอนในระบบนี้", used);
+  const s2 = sanitizeExcelSheetName("1. ชื่อกีฬา:ยาวมาก/เกิน*[31]?ตัวอักษรแน่นอนในระบบนี้", used);
+  assert.ok(s1.length <= 31);
+  assert.ok(s2.length <= 31);
+  assert.notEqual(s1, s2);
+  assert.equal(/[:\\/?*[\]]/.test(s1), false);
+
+  // 7) Export filename date respects Asia/Bangkok timezone (2026-12-17T18:30Z -> 2026-12-18 in TH)
+  const utcLateNight = new Date("2026-12-17T18:30:00.000Z");
+  assert.equal(
+    formatExportFileBase({ sports: SPORTS, date: utcLateNight }),
+    "moonfire-athletes-by-sport-2026-12-18",
+  );
+  assert.equal(
+    formatExportFileBase({ filterSport: SPORT_NAMES[0], sports: SPORTS, date: utcLateNight }),
+    "moonfire-athletes-ชักเย่อ-2026-12-18",
+  );
 });

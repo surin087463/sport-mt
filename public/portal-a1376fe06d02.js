@@ -1,3 +1,12 @@
+import {
+  buildGroupedCsvContent,
+  buildGroupedSportExportData,
+  buildGroupedXlsxSheets,
+  formatExportFileBase,
+  formatSportSectionSummary,
+  matchesRoleFilter,
+} from "./portal-a1376fe06d02-export.js";
+
 const PORTAL_API_URL = "/api/portal-a1376fe06d02";
 const TOKEN_STORAGE_KEY = "moonfire_staff_session_v1";
 
@@ -1280,8 +1289,30 @@ function showCrudError(msg) {
   el.crudError.classList.remove("hidden");
 }
 
+function getGroupedExportData() {
+  return buildGroupedSportExportData({
+    registrations: state.registrations,
+    sports: SPORTS,
+    quotaStatus: state.quotaStatus,
+    filterSport: state.filterSport,
+    filterGender: state.filterGender,
+    filterRole: state.filterRole,
+    searchQuery: state.searchQuery,
+    genders: GENDERS,
+  });
+}
+
 function getVisibleUniqueRowNumbers() {
-  return [...new Set(getFilteredRegistrations().map((reg) => reg.rowNumber))];
+  const grouped = getGroupedExportData();
+  const seen = new Set();
+  for (const section of grouped.sections) {
+    for (const entry of section.entries) {
+      if (Number.isInteger(entry.registration?.rowNumber)) {
+        seen.add(entry.registration.rowNumber);
+      }
+    }
+  }
+  return [...seen];
 }
 
 function handleToggleSelectAllVisible() {
@@ -1545,39 +1576,6 @@ function renderSportChips() {
     });
     el.sportChips.appendChild(btn);
   }
-}
-
-function matchesRoleFilter(roleInfo, filterRole) {
-  if (!filterRole) return true;
-  if (!roleInfo) return filterRole === "main";
-  if (filterRole === "main") return roleInfo.role === "main";
-  if (filterRole === "reserve") return roleInfo.role === "reserve" || roleInfo.role === "overflow";
-  return true;
-}
-
-function getFilteredRegistrations() {
-  const q = state.searchQuery;
-  // Chronological oldest-first order (earliest applicant #1 -> latest #N)
-  const chronological = [...state.registrations].reverse();
-  return chronological.filter((reg) => {
-    if (state.filterSport && !(reg.sports || []).includes(state.filterSport)) return false;
-    if (state.filterGender && reg.gender !== state.filterGender) return false;
-    if (state.filterRole) {
-      if (state.filterSport) {
-        if (!matchesRoleFilter(reg.sportRoles?.[state.filterSport], state.filterRole)) return false;
-      } else {
-        const anyMatch = (reg.sports || []).some((sp) =>
-          matchesRoleFilter(reg.sportRoles?.[sp], state.filterRole),
-        );
-        if (!anyMatch) return false;
-      }
-    }
-    if (q) {
-      const hay = `${reg.fullName} ${reg.department} ${reg.phone} ${reg.phoneDigits} ${(reg.sports || []).join(" ")}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  });
 }
 
 function formatAllowedGendersLabel(allowedGenders) {
@@ -1977,72 +1975,33 @@ function renderTable() {
   syncBulkSelectionUI();
 }
 
-function sanitizeSpreadsheetString(value) {
-  const text = String(value ?? "").replace(/\r?\n/g, " ");
-  return /^[=+\-@]/.test(text) ? `'${text}` : text;
-}
-
-function escapeCsvCell(value) {
-  const text = sanitizeSpreadsheetString(value);
-  if (/[",]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
-  return text;
-}
-
 function getExportFileBase() {
-  const dateTag = new Date().toISOString().slice(0, 10);
-  const sportShort = state.filterSport ? SPORT_BY_NAME.get(state.filterSport)?.shortName || "" : "";
-  return sportShort ? `moonfire-athletes-${sportShort}-${dateTag}` : `moonfire-athletes-${dateTag}`;
+  return formatExportFileBase({
+    filterSport: state.filterSport,
+    sports: SPORTS,
+  });
 }
 
-function formatExportSportWithRole(reg, spName, useShort = false) {
-  const label = useShort ? SPORT_BY_NAME.get(spName)?.shortName || spName : spName;
-  const roleInfo = reg?.sportRoles?.[spName];
-  if (!roleInfo) return label;
-  if (roleInfo.role === "reserve") return `${label} [ตัวสำรอง #${roleInfo.slotNumber}]`;
-  if (roleInfo.role === "overflow") return `${label} [เกินโควต้า]`;
-  return `${label} [ตัวจริง #${roleInfo.slotNumber}]`;
-}
-
-function buildExportRows(rows) {
-  const header = [
-    "ลำดับ",
-    "เวลาที่สมัคร",
-    "ชื่อ - สกุล",
-    "แผนก",
-    "เพศ",
-    "เบอร์โทร",
-    "กีฬาที่สมัคร (สถานะตัวจริง/ตัวสำรอง)",
-    "จำนวนกีฬา",
-  ];
-  const body = rows.map((reg, idx) => [
-    idx + 1,
-    sanitizeSpreadsheetString(reg.timestamp || "-"),
-    sanitizeSpreadsheetString(reg.fullName || "-"),
-    sanitizeSpreadsheetString(reg.department || "-"),
-    sanitizeSpreadsheetString(reg.gender || "-"),
-    sanitizeSpreadsheetString(reg.phone || "-"),
-    sanitizeSpreadsheetString(
-      (reg.sports || []).map((sp) => formatExportSportWithRole(reg, sp, false)).join(" | "),
-    ),
-    (reg.sports || []).length,
-  ]);
-  return { header, body };
+function formatExportTimestamp() {
+  return new Intl.DateTimeFormat("th-TH", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date());
 }
 
 function exportFilteredCsv() {
-  const rows = getFilteredRegistrations();
-  if (rows.length === 0) {
+  const grouped = getGroupedExportData();
+  if (grouped.totalEntries === 0) {
     showToast("ไม่มีข้อมูลสำหรับดาวน์โหลด");
     return;
   }
 
-  const { header, body } = buildExportRows(rows);
-  const lines = [header.map(escapeCsvCell).join(",")];
-  for (const line of body) {
-    lines.push(line.map(escapeCsvCell).join(","));
-  }
+  const csvContent = buildGroupedCsvContent(grouped, {
+    exportedAt: formatExportTimestamp(),
+    includeBom: true,
+  });
 
-  const csvBlob = new Blob(["\uFEFF" + lines.join("\r\n")], {
+  const csvBlob = new Blob([csvContent], {
     type: "text/csv;charset=utf-8",
   });
   const url = URL.createObjectURL(csvBlob);
@@ -2053,12 +2012,14 @@ function exportFilteredCsv() {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
-  showToast(`ดาวน์โหลด CSV (${rows.length} รายการ) เรียบร้อย 📊`);
+  showToast(
+    `ดาวน์โหลด CSV แยก ${grouped.sections.length} กีฬา (${grouped.totalEntries} รายการ) เรียบร้อย 📊`,
+  );
 }
 
 function exportFilteredXlsx() {
-  const rows = getFilteredRegistrations();
-  if (rows.length === 0) {
+  const grouped = getGroupedExportData();
+  if (grouped.totalEntries === 0) {
     showToast("ไม่มีข้อมูลสำหรับดาวน์โหลด");
     return;
   }
@@ -2068,187 +2029,34 @@ function exportFilteredXlsx() {
     return;
   }
 
-  const { header, body } = buildExportRows(rows);
+  const sheets = buildGroupedXlsxSheets(grouped, {
+    exportedAt: formatExportTimestamp(),
+  });
   const wb = window.XLSX.utils.book_new();
 
-  const wsAthletes = window.XLSX.utils.aoa_to_sheet([header, ...body]);
-  wsAthletes["!cols"] = [
-    { wch: 8 },
-    { wch: 20 },
-    { wch: 28 },
-    { wch: 28 },
-    { wch: 14 },
-    { wch: 16 },
-    { wch: 52 },
-    { wch: 12 },
-  ];
-  window.XLSX.utils.book_append_sheet(wb, wsAthletes, "รายชื่อนักกีฬา");
-
-  const sportCounts = Object.fromEntries(SPORTS.map((s) => [s.name, 0]));
-  const sportMainCounts = Object.fromEntries(SPORTS.map((s) => [s.name, 0]));
-  const sportReserveCounts = Object.fromEntries(SPORTS.map((s) => [s.name, 0]));
-  const genderCounts = Object.fromEntries(GENDERS.map((g) => [g, 0]));
-  for (const r of rows) {
-    for (const sp of r.sports || []) {
-      if (sp in sportCounts) {
-        sportCounts[sp] += 1;
-        const role = r.sportRoles?.[sp]?.role;
-        if (role === "reserve" || role === "overflow") sportReserveCounts[sp] += 1;
-        else sportMainCounts[sp] += 1;
-      }
-    }
-    if (r.gender in genderCounts) genderCounts[r.gender] += 1;
+  for (const sheet of sheets) {
+    const ws = window.XLSX.utils.aoa_to_sheet(sheet.aoa);
+    if (sheet.cols) ws["!cols"] = sheet.cols;
+    if (sheet.merges && sheet.merges.length > 0) ws["!merges"] = sheet.merges;
+    window.XLSX.utils.book_append_sheet(wb, ws, sheet.name);
   }
-
-  const summaryRows = [
-    ["สรุปยอดนักกีฬา ระบบแสวงหานักกีฬาฮาเฮทีมสีแดง (WUH)", "", "", "", ""],
-    ["จำนวนผู้สมัครที่ส่งออก (คน)", rows.length, "", "", ""],
-    ["จำนวนรายการลงแข่งรวม (รายการ)", Object.values(sportCounts).reduce((a, b) => a + b, 0), "", "", ""],
-    ["", "", "", "", ""],
-    ["ชนิดกีฬา", "ตัวจริง (สมัคร/โควต้า)", "ตัวสำรอง (สมัคร/โควต้า)", "รวมทั้งหมด (คน)", "คงเหลือ (ที่)"],
-    ...SPORTS.map((s) => {
-      const st = state.quotaStatus?.[s.id];
-      const mainCap = st?.mainCapacity ?? 0;
-      const resCap = st?.reserveCapacity ?? 0;
-      const rem = st?.remainingTotal ?? Math.max(0, mainCap + resCap - sportCounts[s.name]);
-      return [
-        s.name,
-        `${sportMainCounts[s.name]}/${mainCap}`,
-        `${sportReserveCounts[s.name]}/${resCap}`,
-        sportCounts[s.name],
-        rem,
-      ];
-    }),
-    ["", "", "", "", ""],
-    ["เพศ", "จำนวนผู้สมัคร (คน)", "", "", ""],
-    ...GENDERS.map((g) => [g, genderCounts[g], "", "", ""]),
-  ];
-  const wsSummary = window.XLSX.utils.aoa_to_sheet(summaryRows);
-  wsSummary["!cols"] = [{ wch: 46 }, { wch: 24 }, { wch: 24 }, { wch: 18 }, { wch: 16 }];
-  window.XLSX.utils.book_append_sheet(wb, wsSummary, "สรุปยอดกีฬา");
 
   window.XLSX.writeFile(wb, `${getExportFileBase()}.xlsx`);
-  showToast(`ดาวน์โหลด Excel .xlsx (${rows.length} รายการ) เรียบร้อย 📗`);
+  showToast(
+    `ดาวน์โหลด Excel .xlsx แยก ${grouped.sections.length} ชีตกีฬา (${grouped.totalEntries} รายการ) เรียบร้อย 📗`,
+  );
 }
 
-function createPrintSportListCell(entries) {
-  const td = document.createElement("td");
-  td.className = "pr-sports-cell";
-
-  if (!entries || entries.length === 0) {
-    const dash = document.createElement("span");
-    dash.className = "pr-empty-dash";
-    dash.textContent = "—";
-    td.appendChild(dash);
-    return td;
-  }
-
-  const list = document.createElement("div");
-  list.className = "pr-sport-list";
-
-  for (const { sportName, roleInfo } of entries) {
-    const sp = SPORT_BY_NAME.get(sportName);
-    const role = roleInfo?.role || "main";
-    const isReserve = role === "reserve";
-    const isOverflow = role === "overflow";
-
-    const item = document.createElement("div");
-    item.className = `pr-sport-item ${
-      isOverflow ? "is-overflow" : isReserve ? "is-reserve" : "is-main"
-    }`;
-
-    const left = document.createElement("span");
-    left.className = "pr-sport-left";
-
-    const dot = document.createElement("span");
-    dot.className = "pr-sport-dot";
-    dot.style.background = sp?.accent || "#C81E3A";
-    dot.setAttribute("aria-hidden", "true");
-
-    const name = document.createElement("span");
-    name.className = "pr-sport-name";
-    name.textContent = sp?.shortName || sportName;
-
-    left.append(dot, name);
-
-    const pill = document.createElement("span");
-    pill.className = `pr-slot-pill ${
-      isOverflow ? "is-overflow" : isReserve ? "is-reserve" : "is-main"
-    }`;
-    if (isOverflow) {
-      pill.textContent = "เกินโควต้า";
-    } else if (isReserve) {
-      pill.textContent = roleInfo?.slotNumber ? `คิวที่ ${roleInfo.slotNumber}` : "ตัวสำรอง";
-    } else {
-      pill.textContent = roleInfo?.slotNumber ? `ลำดับที่ ${roleInfo.slotNumber}` : "ตัวจริง";
-    }
-
-    item.append(left, pill);
-    list.appendChild(item);
-  }
-
-  td.appendChild(list);
-  return td;
-}
-
-function exportFilteredPdf() {
-  const rows = getFilteredRegistrations();
-  if (rows.length === 0) {
-    showToast("ไม่มีข้อมูลสำหรับส่งออก PDF");
-    return;
-  }
-
-  el.printReport.textContent = "";
-
-  // Tally displayed main / reserve entries for the header summary
-  let mainEntryCount = 0;
-  let reserveEntryCount = 0;
-  const rowBreakdowns = rows.map((reg) => {
-    const visibleRegSports = state.filterSport
-      ? (reg.sports || []).filter((sp) => sp === state.filterSport)
-      : reg.sports || [];
-    const mainEntries = [];
-    const reserveEntries = [];
-    for (const sp of visibleRegSports) {
-      const roleInfo = reg.sportRoles?.[sp] || { role: "main", slotNumber: null };
-      if (roleInfo.role === "reserve" || roleInfo.role === "overflow") {
-        reserveEntries.push({ sportName: sp, roleInfo });
-        reserveEntryCount += 1;
-      } else {
-        mainEntries.push({ sportName: sp, roleInfo });
-        mainEntryCount += 1;
-      }
-    }
-    return { reg, mainEntries, reserveEntries };
-  });
-
+function buildPrintReportHeader(grouped, nowStr) {
   const headerDiv = document.createElement("div");
   headerDiv.className = "pr-header";
 
   const titleEl = document.createElement("h1");
-  titleEl.textContent = "รายชื่อนักกีฬา • ระบบแสวงหานักกีฬาฮาเฮทีมสีแดง (WUH)";
-
-  const filterNoteParts = [];
-  if (state.filterSport) {
-    filterNoteParts.push(`กีฬา: ${SPORT_BY_NAME.get(state.filterSport)?.shortName || state.filterSport}`);
-  }
-  if (state.filterGender) filterNoteParts.push(`เพศ: ${state.filterGender}`);
-  if (state.filterRole) {
-    filterNoteParts.push(`สถานะ: ${state.filterRole === "main" ? "เฉพาะตัวจริง" : "เฉพาะตัวสำรอง"}`);
-  }
-  if (state.searchQuery) filterNoteParts.push(`ค้นหา: "${state.searchQuery}"`);
-  const filterText = filterNoteParts.length > 0 ? filterNoteParts.join(" • ") : "ทั้งหมด";
-
-  const nowStr = new Intl.DateTimeFormat("th-TH", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date());
+  titleEl.textContent = "รายชื่อนักกีฬาแยกตามชนิดกีฬา • ระบบแสวงหานักกีฬาฮาเฮทีมสีแดง (WUH)";
 
   const metaEl = document.createElement("p");
   metaEl.className = "pr-meta";
-  metaEl.textContent = `ตัวกรอง: ${filterText} | ผู้สมัคร: ${rows.length} คน | ลงแข่งรวม: ${
-    mainEntryCount + reserveEntryCount
-  } รายการ (ตัวจริง ${mainEntryCount} • ตัวสำรอง ${reserveEntryCount}) | พิมพ์เมื่อ: ${nowStr}`;
+  metaEl.textContent = `ตัวกรอง: ${grouped.filterText} | ผู้สมัครไม่ซ้ำคน: ${grouped.uniqueAthleteCount} คน | รายการลงแข่งรวม: ${grouped.totalEntries} รายการ (ตัวจริง ${grouped.totalMain} • ตัวสำรอง ${grouped.totalReserve}) | แยก ${grouped.sections.length} ชนิดกีฬา | พิมพ์เมื่อ: ${nowStr}`;
 
   const legend = document.createElement("div");
   legend.className = "pr-legend";
@@ -2266,8 +2074,10 @@ function exportFilteredPdf() {
   }
 
   headerDiv.append(titleEl, metaEl, legend);
-  el.printReport.appendChild(headerDiv);
+  return headerDiv;
+}
 
+function buildPrintSportTable(section) {
   const table = document.createElement("table");
   table.className = "pr-table";
 
@@ -2279,8 +2089,7 @@ function exportFilteredPdf() {
     { label: "แผนก", cls: "pr-col-dept" },
     { label: "เพศ", cls: "pr-col-gender" },
     { label: "เบอร์โทร", cls: "pr-col-phone" },
-    { label: "กีฬาที่ลงตัวจริง", cls: "pr-th-main pr-col-sports" },
-    { label: "กีฬาที่ลงตัวสำรอง", cls: "pr-th-reserve pr-col-sports" },
+    { label: "ตำแหน่ง", cls: "pr-col-role" },
     { label: "เวลาที่สมัคร", cls: "pr-col-time" },
   ];
   for (const col of columns) {
@@ -2293,50 +2102,146 @@ function exportFilteredPdf() {
   table.appendChild(thead);
 
   const tbody = document.createElement("tbody");
-  rowBreakdowns.forEach(({ reg, mainEntries, reserveEntries }, idx) => {
+  if (section.entries.length === 0) {
     const tr = document.createElement("tr");
-
-    const tdNum = document.createElement("td");
-    tdNum.className = "pr-nowrap pr-center";
-    tdNum.textContent = String(idx + 1);
-
-    const tdName = document.createElement("td");
-    tdName.className = "pr-name-cell";
-    tdName.textContent = reg.fullName || "-";
-
-    const tdDept = document.createElement("td");
-    tdDept.textContent = reg.department || "-";
-
-    const tdGender = document.createElement("td");
-    tdGender.className = "pr-nowrap pr-center";
-    tdGender.textContent = reg.gender || "-";
-
-    const tdPhone = document.createElement("td");
-    tdPhone.className = "pr-nowrap";
-    tdPhone.textContent = reg.phone || "-";
-
-    const tdMain = createPrintSportListCell(mainEntries);
-    const tdReserve = createPrintSportListCell(reserveEntries);
-
-    const tdTime = document.createElement("td");
-    tdTime.className = "pr-nowrap pr-time-cell";
-    tdTime.textContent = reg.timestamp || "-";
-
-    tr.append(tdNum, tdName, tdDept, tdGender, tdPhone, tdMain, tdReserve, tdTime);
+    tr.className = "pr-empty-row";
+    const td = document.createElement("td");
+    td.colSpan = columns.length;
+    td.className = "pr-empty-cell";
+    td.textContent = section.emptyMessage;
+    tr.appendChild(td);
     tbody.appendChild(tr);
-  });
+  } else {
+    for (const entry of section.entries) {
+      const reg = entry.registration;
+      const tr = document.createElement("tr");
+
+      const tdNum = document.createElement("td");
+      tdNum.className = "pr-nowrap pr-center";
+      tdNum.textContent = String(entry.index);
+
+      const tdName = document.createElement("td");
+      tdName.className = "pr-name-cell";
+      tdName.textContent = reg.fullName || "—";
+
+      const tdDept = document.createElement("td");
+      tdDept.textContent = reg.department || "—";
+
+      const tdGender = document.createElement("td");
+      tdGender.className = "pr-nowrap pr-center";
+      tdGender.textContent = reg.gender || "—";
+
+      const tdPhone = document.createElement("td");
+      tdPhone.className = "pr-nowrap";
+      tdPhone.textContent = reg.phone || "—";
+
+      const tdRole = document.createElement("td");
+      tdRole.className = "pr-nowrap pr-center pr-role-cell";
+      const pill = document.createElement("span");
+      const pillTone = entry.isOverflow
+        ? "is-overflow"
+        : entry.role === "reserve"
+          ? "is-reserve"
+          : "is-main";
+      pill.className = `pr-slot-pill ${pillTone}`;
+      pill.textContent = entry.pdfRoleLabel;
+      tdRole.appendChild(pill);
+
+      const tdTime = document.createElement("td");
+      tdTime.className = "pr-nowrap pr-time-cell";
+      tdTime.textContent = reg.timestamp || "—";
+
+      tr.append(tdNum, tdName, tdDept, tdGender, tdPhone, tdRole, tdTime);
+      tbody.appendChild(tr);
+    }
+  }
+
   table.appendChild(tbody);
-  el.printReport.appendChild(table);
+  return table;
+}
+
+function exportFilteredPdf() {
+  const grouped = getGroupedExportData();
+  if (grouped.totalEntries === 0) {
+    showToast("ไม่มีข้อมูลสำหรับส่งออก PDF");
+    return;
+  }
+
+  el.printReport.textContent = "";
+  const nowStr = formatExportTimestamp();
+
+  grouped.sections.forEach((section, secIdx) => {
+    const sport = section.sport;
+    const sportSection = document.createElement("section");
+    sportSection.className = "pr-sport-section";
+    sportSection.dataset.sportId = sport.id;
+    sportSection.style.setProperty("--pr-sport-accent", sport.accent || "#C81E3A");
+    sportSection.style.setProperty("--pr-sport-soft", sport.soft || "#FEF2F2");
+
+    if (secIdx === 0) {
+      sportSection.appendChild(buildPrintReportHeader(grouped, nowStr));
+    }
+
+    const sportHead = document.createElement("div");
+    sportHead.className = "pr-sport-head";
+
+    const leftWrap = document.createElement("div");
+    leftWrap.className = "pr-sport-head-left";
+
+    const numBadge = document.createElement("span");
+    numBadge.className = "pr-sport-num";
+    numBadge.textContent = String(sport.number);
+
+    const titleWrap = document.createElement("div");
+    titleWrap.className = "pr-sport-title-wrap";
+
+    const h2 = document.createElement("h2");
+    h2.className = "pr-sport-title";
+    h2.textContent = sport.name;
+
+    const sub = document.createElement("p");
+    sub.className = "pr-sport-sub";
+    sub.textContent = formatSportSectionSummary(section, {
+      hasNarrowFilter: grouped.hasNarrowFilter,
+    });
+
+    titleWrap.append(h2, sub);
+    leftWrap.append(numBadge, titleWrap);
+
+    const rightWrap = document.createElement("div");
+    rightWrap.className = "pr-sport-head-right";
+
+    const countPill = document.createElement("span");
+    countPill.className = "pr-sport-count-pill";
+    countPill.textContent = `${section.counts.total} คน`;
+    rightWrap.appendChild(countPill);
+
+    if (secIdx > 0) {
+      const pageMeta = document.createElement("span");
+      pageMeta.className = "pr-sport-page-meta";
+      pageMeta.textContent = `ระบบแสวงหานักกีฬาฮาเฮทีมสีแดง (WUH) • ${nowStr}`;
+      rightWrap.appendChild(pageMeta);
+    }
+
+    sportHead.append(leftWrap, rightWrap);
+    sportSection.append(sportHead, buildPrintSportTable(section));
+    el.printReport.appendChild(sportSection);
+  });
 
   const prevTitle = document.title;
   document.title = getExportFileBase();
+  let restored = false;
+  let fallbackTimer = null;
   const restore = () => {
+    if (restored) return;
+    restored = true;
+    clearTimeout(fallbackTimer);
     document.title = prevTitle;
     window.removeEventListener("afterprint", restore);
   };
-  window.addEventListener("afterprint", restore);
+  window.addEventListener("afterprint", restore, { once: true });
+  fallbackTimer = setTimeout(restore, 30000);
   window.print();
-  setTimeout(restore, 1500);
 }
 
 let toastTimer = null;
